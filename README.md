@@ -28,8 +28,8 @@ a pak http://localhost:8080.
 Veřejně zatím nejsou k dispozici tyto údaje – v `web/index.html` jsou označené komentářem:
 
 - **Ceník** – sekce `#cenik`, komentář `CENÍK`.
-- **Otevírací doba** – sekce `#kontakt`, komentář `OTEVÍRACÍ DOBA`.
-- **Adresa, telefon, e-mail** – sekce `#kontakt`, komentář `KONTAKT` (případně doplnit mapu).
+- **Telefon, e-mail** – sekce `#kontakt`, komentář `KONTAKT`.
+- Při změně adresy nebo otevírací doby upravte i strukturovaná data (`application/ld+json`) v `<head>`.
 - **Písmo All Round Gothic** – brand manuál předepisuje All Round Gothic (Adobe Fonts). Po vytvoření web kitu v Adobe Fonts vložte jeho `<link>` do `<head>` (místo je označené). Do té doby se zobrazuje náhradní Urbanist.
 - Stav „Otevíráme již brzy“ v hero sekci po otevření změnit/odstranit.
 

@@ -10,8 +10,14 @@
   [headers.values]
     X-Robots-Tag = "noindex, nofollow"
 
-# Videa a obrázky se mění zřídka – delší cache
+# Videa a obrázky se mění zřídka – delší cache.
+# CSS a JS záměrně ne, aby se úpravy webu projevily hned.
 [[headers]]
-  for = "/assets/*"
+  for = "/assets/img/*"
+  [headers.values]
+    Cache-Control = "public, max-age=604800"
+
+[[headers]]
+  for = "/assets/video/*"
   [headers.values]
     Cache-Control = "public, max-age=604800"

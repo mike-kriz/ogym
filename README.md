@@ -45,5 +45,9 @@ Dokud je `endpoint: null`, widget ukazuje „Živou obsazenost spustíme s otev�
 
 ## Nasazení
 
+**Netlify (doporučeno, zdarma i pro privátní repo):** Add new site → Import an existing project → GitHub → `mike-kriz/ogym`. Nastavení se načte z `netlify.toml` (publish directory `web`, bez buildu). Každý push do `main` web automaticky aktualizuje.
+Náhledová verze má hlavičku `X-Robots-Tag: noindex` – před spuštěním na ostré doméně ji v `netlify.toml` smažte.
+
+
 Workflow `.github/workflows/pages.yml` nasadí složku `web/` na GitHub Pages (spouští se ručně v záložce Actions).
 U privátního repozitáře vyžadují GitHub Pages placený plán (Pro/Team). Alternativně lze složku `web/` nasadit na Netlify, Vercel nebo Cloudflare Pages (build command žádný, publish directory `web`).

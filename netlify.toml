@@ -1,0 +1,17 @@
+# Netlify: nasazení složky web/ (bez build kroku)
+[build]
+  publish = "web"
+  command = ""
+
+# Náhledová verze pro klienta – vyhledávače ji nemají indexovat.
+# Při spuštění na ostré doméně tento blok smažte.
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow"
+
+# Videa a obrázky se mění zřídka – delší cache
+[[headers]]
+  for = "/assets/*"
+  [headers.values]
+    Cache-Control = "public, max-age=604800"

@@ -1,6 +1,6 @@
 kouknout na seo
 doplnit povinne udaje
-sjednotit font podle brandu
+# sjednotit font podle brandu
 na telefonu slide show u fotek a videi
 doplnit cookies
 navstevni rad
@@ -17,4 +17,4 @@ osetrit xss utok pokud tam bude php
 kouknout aby nemohl nekdo napsat / a zkouset jestli se nedostane nekam dal
 tailwind
 vyhnout se php idealne - pouzit treba next.js nebo se podivat jestli jsou vyreseny ty bezpecnostni hrozby
-pridat anglictinu/nemcinu
+# pridat anglictinu/nemcinu

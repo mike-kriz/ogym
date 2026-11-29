@@ -1,0 +1,598 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fitko 3D nástřel</title>
+<!--
+  Písmo dle brand manuálu O'GYM: All Round Gothic (Adobe Fonts, řezy Book 400 a Demi 600).
+  Bez kitu se zobrazí doplňkové písmo Aptos (je-li v systému), jinak systémové písmo.
+  Až bude k dispozici Adobe Fonts web kit (stejný jako pro web), odkomentujte a doplňte ID:
+  <link rel="stylesheet" href="https://use.typekit.net/XXXXXXX.css">
+-->
+<style>
+/* VOICE: tmavé, sebevědomé, prémiové fitko – málo slov, hodně atmosféry
+   IDEA: showroom prostoru, který si návštěvník sám otočí, zóna po zóně
+   PICTURE: celá obrazovka je 3D scéna, ovládání je jen lišta dole
+   COLOUR and TYPE: černá, grafit, studené bílé LED světlo, zelené popínavky; All Round Gothic (brand manuál)
+   LAYOUT: scéna přes celou plochu, přepínač zón nahoře, pohledy dole */
+:root{color-scheme:dark;--bg:#07080a;--ink:#eef0f3;--mute:#8b9099;--led:#f4f6ff;--font:"all-round-gothic","Aptos","Segoe UI",system-ui,sans-serif}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:400 16px/1.5 var(--font);overflow:hidden}
+#c{position:fixed;inset:0;display:block;width:100%;height:100%;touch-action:none}
+.top{position:fixed;left:max(4vw,16px);top:max(3vh,16px);max-width:min(560px,86vw)}
+h1{margin:0;font-weight:600;font-size:clamp(28px,4.4vw,48px);line-height:1.05;letter-spacing:-.01em}
+.top p{margin:.4em 0 0;color:var(--mute);font-size:15px;pointer-events:none}
+.pill{display:flex;gap:6px;padding:6px;background:rgba(18,20,24,.78);backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.08);border-radius:999px;overflow-x:auto}
+.pill button{flex:none;min-height:44px;padding:0 18px;border:0;border-radius:999px;background:transparent;color:var(--ink);font:600 15px var(--font);cursor:pointer;white-space:nowrap}
+.pill button[aria-pressed=true]{background:var(--led);color:#0b0c0e}
+.pill button:focus-visible{outline:2px solid var(--led);outline-offset:2px}
+#zones{display:inline-flex;margin-bottom:12px}
+#bar{position:fixed;left:50%;bottom:max(3vh,14px);transform:translateX(-50%);max-width:calc(100vw - 24px)}
+.note{position:fixed;right:max(4vw,16px);top:max(3vh,16px);color:var(--mute);font-size:13px;text-align:right;pointer-events:none}
+#err{position:fixed;inset:0;display:none;place-items:center;padding:24px;text-align:center;color:var(--mute)}
+@media(max-width:600px){.note{top:auto;bottom:86px;left:16px;right:16px;text-align:center}.pill button{padding:0 14px;font-size:14px}}
+/* popisky místností v přehledu celého fitka */
+#labels{display:none}
+body.ov #labels{display:block}
+.lbl{position:fixed;left:0;top:0;transform:translate(-50%,-50%);min-height:44px;padding:7px 18px;border:1px solid rgba(255,255,255,.18);border-radius:999px;background:rgba(18,20,24,.82);backdrop-filter:blur(8px);color:var(--ink);font:600 16px/1.2 var(--font);text-align:center;cursor:pointer;white-space:nowrap;will-change:transform}
+.lbl small{display:block;font-weight:400;font-size:12px;color:var(--mute)}
+.lbl:hover,.lbl.on{background:var(--led);color:#0b0c0e}
+.lbl:hover small,.lbl.on small{color:#3a3d44}
+.lbl:focus-visible{outline:2px solid var(--led);outline-offset:3px}
+@media(max-width:600px){.lbl{min-height:44px;padding:5px 14px;font-size:14px}.lbl small{display:none}}
+body.ov #c{cursor:default}
+body.ov.hot #c{cursor:pointer}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="3D model posilovny"></canvas>
+<div class="top">
+  <nav class="pill" id="zones">
+    <button data-z="prehled" aria-pressed="true">Celé fitko</button>
+    <button data-z="silova" aria-pressed="false">Silová zóna</button>
+    <button data-z="kardio" aria-pressed="false">Kardio zóna</button>
+    <button data-z="recepce" aria-pressed="false">Recepce</button>
+  </nav>
+  <h1 id="ttl">Celé fitko</h1>
+  <p id="hint">Klikni na místnost. Táhni pro otáčení, kolečkem nebo dvěma prsty přibliž.</p>
+</div>
+<div id="labels">
+  <button class="lbl" data-z="silova">Silová zóna<small>Posilovací stroje</small></button>
+  <button class="lbl" data-z="kardio">Kardio zóna<small>Sweat Zone</small></button>
+  <button class="lbl" data-z="recepce">Recepce<small>Bar a lounge</small></button>
+</div>
+<div class="note">Nástřel podle fotek – rozměry odhadnuté</div>
+<nav class="pill" id="bar"></nav>
+<div id="err">3D zobrazení se v tomhle prohlížeči nepodařilo spustit.</div>
+
+<!-- Three.js r128 je uložený lokálně ve složce lib/ (nezávisí na cizích CDN) -->
+<script src="lib/three.min.js"></script>
+<script src="lib/OrbitControls.js"></script>
+<script src="lib/Reflector.js"></script>
+<script src="lib/BufferGeometryUtils.js"></script>
+<script>
+{
+try{
+const T=THREE, cv=document.getElementById('c');
+/* nápisy kreslené do canvasu: písmo z brand manuálu; po načtení webfontu se textury překreslí */
+const SIGN_FONT='"all-round-gothic", "Aptos", "Segoe UI", sans-serif';
+const REDRAW=[];
+if(document.fonts){const rd=()=>{for(const f of REDRAW)f()};document.fonts.ready.then(rd);document.fonts.addEventListener('loadingdone',rd)}
+/* kvalita: telefony a tablety dostanou lehčí režim (bez živých zrcadel, nižší rozlišení a stíny).
+   Ruční přepnutí: ?kvalita=nizka nebo ?kvalita=vysoka */
+const QP=new URLSearchParams(location.search).get('kvalita');
+const LOW=QP==='nizka'||(QP!=='vysoka'&&(matchMedia('(pointer: coarse)').matches||Math.min(screen.width,screen.height)<600));
+const SHADOW=LOW?512:1024;
+const R=new T.WebGLRenderer({canvas:cv,antialias:!LOW||devicePixelRatio<2,powerPreference:'high-performance'});
+R.setPixelRatio(Math.min(devicePixelRatio,LOW?1.5:2));
+R.outputEncoding=T.sRGBEncoding;R.toneMapping=T.ACESFilmicToneMapping;R.toneMappingExposure=1.15;
+R.shadowMap.enabled=true;R.shadowMap.type=LOW?T.PCFShadowMap:T.PCFSoftShadowMap;
+R.shadowMap.autoUpdate=false;R.shadowMap.needsUpdate=true;   // scéna je statická: stíny se spočítají jen jednou
+const S=new T.Scene();S.background=new T.Color(0x060708);S.fog=new T.Fog(0x060708,14,26);
+const cam=new T.PerspectiveCamera(50,1,.05,160);
+const ctl=new T.OrbitControls(cam,cv);ctl.enableDamping=true;ctl.maxPolarAngle=Math.PI*.495;ctl.minDistance=1.2;ctl.maxDistance=70;
+let dirty=true;const invalidate=()=>{dirty=true};   // kreslí se jen když se něco změní
+REDRAW.push(invalidate);
+
+function tex(draw,s=512,rep=[1,1]){const c=document.createElement('canvas');c.width=c.height=s;const g=c.getContext('2d');draw(g,s);const t=new T.CanvasTexture(c);t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(rep[0],rep[1]);t.encoding=T.sRGBEncoding;t.anisotropy=8;return t}
+const noise=(base,lo,amp,n)=>(g,s)=>{g.fillStyle=base;g.fillRect(0,0,s,s);for(let i=0;i<n;i++){const v=lo+Math.random()*amp|0,a=Math.random()*.45;g.fillStyle=`rgba(${v},${v},${v},${a})`;const r=Math.random()*3+.5;g.fillRect(Math.random()*s,Math.random()*s,r,r)}};
+const clouds=(g,s,c)=>{for(let i=0;i<40;i++){g.fillStyle=`rgba(${c},${Math.random()*.03})`;g.beginPath();g.ellipse(Math.random()*s,Math.random()*s,40+Math.random()*80,20+Math.random()*40,Math.random()*3,0,7);g.fill()}};
+const floorT=tex((g,s)=>{noise('#17181a',0,60,9000)(g,s);g.strokeStyle='rgba(0,0,0,.6)';g.lineWidth=2;g.beginPath();g.moveTo(0,s/2);g.lineTo(s,s/2);g.stroke()},512,[4,3]);
+const darkWallT=tex((g,s)=>{noise('#1c1d1f',0,70,14000)(g,s);clouds(g,s,'255,255,255')},512,[3,1.2]);
+const greyWallT=tex((g,s)=>{noise('#8d8f92',60,140,16000)(g,s);clouds(g,s,'40,40,40')},512,[3,1.2]);
+const slatT=tex((g,s)=>{g.fillStyle='#6e7073';g.fillRect(0,0,s,s);for(let x=0;x<s;x+=32){const gr=g.createLinearGradient(x,0,x+32,0);gr.addColorStop(0,'#3a3b3d');gr.addColorStop(.25,'#8f9195');gr.addColorStop(.7,'#76787b');gr.addColorStop(1,'#3a3b3d');g.fillStyle=gr;g.fillRect(x,0,32,s)}},256,[12,1]);
+const perfT=tex((g,s)=>{g.fillStyle='#0d0d0e';g.fillRect(0,0,s,s);g.fillStyle='#e9eaec';const st=16;for(let y=0;y<s;y+=st)for(let x=(y/st%2)*st/2;x<s;x+=st){g.beginPath();g.ellipse(x,y,5.5,3.2,0,0,7);g.fill()}},256,[6,1.5]);
+const grilleT=tex((g,s)=>{g.fillStyle='#f2f2f2';g.fillRect(0,0,s,s);g.fillStyle='#8a8a8a';for(let x=8;x<s;x+=20)g.fillRect(x,10,6,s-20)},128);
+const streetT=tex((g,s)=>{const gr=g.createLinearGradient(0,0,0,s);gr.addColorStop(0,'#c9d3e0');gr.addColorStop(.55,'#9fabba');gr.addColorStop(.56,'#5d646c');gr.addColorStop(1,'#4a5057');g.fillStyle=gr;g.fillRect(0,0,s,s);g.fillStyle='rgba(40,60,110,.5)';g.fillRect(s*.1,s*.25,s*.25,s*.12)},256);
+
+const M={
+ floor:new T.MeshStandardMaterial({map:floorT,roughness:.92}),
+ wall:new T.MeshStandardMaterial({map:darkWallT,roughness:.85,metalness:.05}),
+ grey:new T.MeshStandardMaterial({map:greyWallT,roughness:.9}),
+ slat:new T.MeshStandardMaterial({map:slatT,roughness:.7}),
+ ceil:new T.MeshStandardMaterial({color:0x1a1b1d,roughness:.9}),
+ duct:new T.MeshStandardMaterial({color:0x141517,roughness:.45,metalness:.6}),
+ frame:new T.MeshStandardMaterial({color:0x111214,roughness:.38,metalness:.55}),
+ pad:new T.MeshStandardMaterial({color:0x0c0c0d,roughness:.7}),
+ belt:new T.MeshStandardMaterial({color:0x080808,roughness:.95}),
+ chrome:new T.MeshStandardMaterial({color:0xd8dade,roughness:.18,metalness:1}),
+ rad:new T.MeshStandardMaterial({color:0x0f1011,roughness:.5,metalness:.4}),
+ perf:new T.MeshStandardMaterial({map:perfT,roughness:.6}),
+ perfCol:(()=>{const t=perfT.clone();t.needsUpdate=true;t.repeat.set(2,9);return new T.MeshStandardMaterial({map:t,roughness:.6})})(),
+ perfLong:(()=>{const t=perfT.clone();t.needsUpdate=true;t.repeat.set(30,3);return new T.MeshStandardMaterial({map:t,roughness:.6})})(),
+ grille:new T.MeshStandardMaterial({map:grilleT,roughness:.6}),
+ street:new T.MeshBasicMaterial({map:streetT}),
+ wood:new T.MeshStandardMaterial({color:0xb88a5a,roughness:.7}),
+ leaf:new T.MeshStandardMaterial({color:0x3f7a2c,roughness:.8,side:T.DoubleSide}),
+ led:new T.MeshBasicMaterial({color:0xf4f6ff}),
+ tv:new T.MeshStandardMaterial({color:0x050506,roughness:.15,metalness:.3}),
+ screen:new T.MeshBasicMaterial({color:0x2a4fd8}),
+ screenD:new T.MeshBasicMaterial({color:0x10161c}),
+ red:new T.MeshStandardMaterial({color:0x9a1414,roughness:.5}),
+ purple:new T.MeshBasicMaterial({color:0x8a4dff})
+};
+let P=S;const CEIL=[];const ceil=o=>{CEIL.push(o);return o};
+function box(w,h,d,m,x,y,z,p=P){const o=new T.Mesh(new T.BoxGeometry(w,h,d),m);o.position.set(x,y,z);o.castShadow=o.receiveShadow=true;p.add(o);return o}
+function cyl(r,l,m,x,y,z,axis='y',p=P){const o=new T.Mesh(new T.CylinderGeometry(r,r,l,20),m);o.position.set(x,y,z);if(axis==='x')o.rotation.z=Math.PI/2;if(axis==='z')o.rotation.x=Math.PI/2;o.castShadow=true;p.add(o);return o}
+function plane(w,h,m,x,y,z,ry=0,p=P){const o=new T.Mesh(new T.PlaneGeometry(w,h),m);o.position.set(x,y,z);o.rotation.y=ry;o.receiveShadow=true;p.add(o);return o}
+function shell(W,D,H,wallM,ceilM){const fl=plane(W,D,M.floor,0,0,0);fl.rotation.x=-Math.PI/2;const ce=ceil(plane(W,D,ceilM,0,H,0));ce.rotation.x=Math.PI/2}
+/* zrcadla: živý odraz (Reflector) jen ve vysoké kvalitě a jen při pohledu do místnosti;
+   jinak lesklá plocha s odrazem prostředí nasnímaným jednou při startu */
+const MIRRORS=[];const fakeMirrorM=new T.MeshStandardMaterial({color:0xa4a8b0,metalness:1,roughness:.06});
+function mirrorMesh(geo,tw,th){const g=new T.Group();const fake=new T.Mesh(geo,fakeMirrorM);fake.userData.keep=true;g.add(fake);let real=null;
+  if(!LOW&&T.Reflector){real=new T.Reflector(geo,{clipBias:.003,textureWidth:tw,textureHeight:th,color:0x9a9ea6});real.visible=false;g.add(real)}
+  MIRRORS.push({real,fake});return g}
+function setMirrors(live){for(const m of MIRRORS){const r=live&&!!m.real;if(m.real)m.real.visible=r;m.fake.visible=!r}}
+function mirror(x,y,z,r,ry=0){
+  const s=Math.min(innerWidth,900);const m=mirrorMesh(new T.CircleGeometry(r,64),s,s);
+  const g=new T.Group();g.add(m);m.position.z=.025;
+  const halo=new T.Mesh(new T.RingGeometry(r,r+.09,64),new T.MeshBasicMaterial({color:0xf4f6ff,transparent:true,opacity:.55}));halo.position.z=.012;g.add(halo);
+  const glow=new T.Mesh(new T.RingGeometry(r+.05,r+.35,64),new T.MeshBasicMaterial({color:0xdfe5ff,transparent:true,opacity:.12}));glow.position.z=.008;g.add(glow);
+  if(!LOW){const pl=new T.PointLight(0xe8ecff,.9,3.2,2);pl.position.z=.35;g.add(pl)}
+  g.position.set(x,y,z);g.rotation.y=ry;P.add(g)}
+function radiator(x,y,z,w,h=.55,ry=0){const g=new T.Group();for(let i=0;i<w/.05;i++)box(.025,h,.09,M.rad,-w/2+i*.05,0,0,g);g.position.set(x,y,z);g.rotation.y=ry;P.add(g)}
+function spots(list,H,panel){for(const [x,z] of list){const sp=new T.SpotLight(0xfff6ea,panel?1.7:2.2,9,panel?1.0:.75,.6,1.6);sp.position.set(x,H-.05,z);sp.target.position.set(x,0,z-.3);sp.castShadow=true;sp.shadow.mapSize.set(SHADOW,SHADOW);sp.shadow.bias=-.0004;P.add(sp,sp.target);
+  if(panel){ceil(box(.6,.04,.6,M.led,x,H-.02,z)).castShadow=false}else{const dl=ceil(new T.Mesh(new T.CylinderGeometry(.09,.09,.03,24),M.led));dl.position.set(x,H-.02,z);P.add(dl)}}}
+
+/* ---------------- ZONE 1: SILOVÁ ---------------- */
+const Z1=new T.Group();S.add(Z1);P=Z1;
+{const W=9,D=7,H=3.3,X0=-W/2,X1=W/2,Z0=-D/2;
+ shell(W,D,H,M.wall,M.ceil);
+ box(W,H,.2,M.wall,0,H/2,Z0-.1);box(.2,H,D,M.wall,X0-.1,H/2,0);box(.2,H,D,M.wall,X1+.1,H/2,0);
+ ceil(box(1.6,.7,D*.55,M.wall,X0+.8,H-.35,Z0+D*.275)).castShadow=false;
+ box(W,.06,.06,M.chrome,0,.03,Z0+.03);
+ ceil(box(W-.6,.42,.62,M.duct,.1,H-.5,Z0+.55)).castShadow=false;ceil(box(.62,.42,3.2,M.duct,X1-1.1,H-.5,Z0+2.4)).castShadow=false;
+ for(let x=X0+.8;x<X1;x+=1.1){ceil(cyl(.012,.3,M.chrome,x,H-.15,Z0+.25)).castShadow=false;ceil(cyl(.012,.3,M.chrome,x,H-.15,Z0+.85)).castShadow=false}
+ radiator(-2.3,.5,Z0+.08,2.6);radiator(1.05,.5,Z0+.08,2.2);
+ box(.55,1.0,D-.8,M.perf,X1-.28,.5,.4);box(.62,.04,D-.8,M.frame,X1-.3,1.02,.4);box(.25,.2,D-.8,M.wall,X1-.13,1.6,.4);box(.06,.9,.5,M.frame,X1-.02,2.0,Z0+1.4);
+ mirror(-3.3,1.75,Z0,.55);mirror(-1.6,1.75,Z0,.6);mirror(.95,1.75,Z0,.72);
+ // chest press
+ {const g=new T.Group();box(1.5,.06,1.3,M.frame,0,.03,0,g);
+  for(const x of [-.6,.6]){box(.08,1.7,.08,M.frame,x,.85,-.45,g);box(.08,.08,1.1,M.frame,x,1.7,.05,g).rotation.x=.25}
+  box(.5,.08,.5,M.pad,0,.5,.1,g);box(.5,.75,.1,M.pad,0,.95,-.2,g);box(.06,.45,.06,M.frame,0,.25,.1,g);
+  for(const s of [-1,1]){const a=new T.Group();box(.07,.07,.9,M.frame,0,0,.45,a);cyl(.025,.32,M.chrome,s*.17,0,.25,'x',a);cyl(.022,.22,M.chrome,s*.12,-.2,.85,'x',a);a.position.set(s*.45,1.5,-.45);a.rotation.x=.55;g.add(a)}
+  box(.03,.18,.03,M.red,.62,.6,-.45,g);g.position.set(-3.1,0,Z0+1.25);g.rotation.y=.35;Z1.add(g)}
+ // pec deck
+ {const g=new T.Group();box(.9,.06,1.2,M.frame,0,.03,0,g);
+  box(.1,2.15,.1,M.frame,-.38,1.08,-.4,g);box(.1,2.15,.1,M.frame,.38,1.08,-.4,g);box(.86,.12,.12,M.frame,0,2.15,-.4,g);
+  box(.5,1.5,.12,M.frame,0,.85,-.42,g);box(.05,.12,.02,M.red,.15,1.4,-.35,g);
+  for(let i=0;i<12;i++)box(.36,.045,.08,M.frame,0,.15+i*.052,-.34,g);
+  cyl(.008,1.3,M.chrome,-.1,1.0,-.33,'y',g);cyl(.008,1.3,M.chrome,.1,1.0,-.33,'y',g);
+  box(.45,.08,.4,M.pad,0,.5,.25,g);box(.42,.6,.1,M.pad,0,1.0,.02,g);box(.05,.5,.05,M.frame,0,.25,.25,g);
+  for(const s of [-1,1]){cyl(.13,.04,M.frame,s*.38,2.25,-.25,'y',g);box(.06,.06,.7,M.frame,s*.42,1.9,.1,g).rotation.y=s*.5;cyl(.02,.35,M.pad,s*.6,1.6,.35,'y',g)}
+  g.position.set(-1.3,0,Z0+.95);Z1.add(g)}
+ // iso bench press
+ {const g=new T.Group();box(1.4,.06,.9,M.frame,0,.03,-.35,g);
+  box(.36,.12,1.25,M.pad,0,.5,.25,g);box(.08,.44,.08,M.frame,0,.24,.55,g);box(.08,.44,.08,M.frame,0,.24,-.1,g);
+  box(.75,.08,.08,M.frame,0,.06,1.25,g);box(.08,.08,.6,M.frame,0,.06,.95,g);box(.7,.05,.14,M.chrome,0,.12,1.28,g);
+  for(const s of [-1,1]){box(.1,1.0,.1,M.frame,s*.62,.5,-.45,g);box(.2,.35,.14,M.pad,s*.24,.68,-.25,g);box(.4,.06,.06,M.frame,s*.45,.95,-.45,g);
+   const a=new T.Group();box(.08,.08,.8,M.frame,0,0,.3,a);cyl(.06,.12,M.frame,0,0,-.1,'x',a);cyl(.024,.52,M.chrome,s*.32,.18,-.18,'x',a);cyl(.02,.22,M.chrome,-s*.1,-.1,.6,'x',a);
+   a.position.set(s*.7,1.05,-.45);a.rotation.x=-.15;g.add(a)}
+  box(1.3,.06,.06,M.frame,0,1.02,-.45,g);box(.36,.2,.03,M.frame,0,1.2,-.45,g);box(.32,.16,.005,M.screen,0,1.2,-.432,g).castShadow=false;
+  g.position.set(1.25,0,Z0+2.05);Z1.add(g)}
+ Z1.add(new T.HemisphereLight(0x8890a0,0x050506,.35));
+ spots([[-2.5,0],[1,-.5],[2.8,1.8],[-1,2.2]],H,false);
+}
+/* PROVIZORNÍ umístění silové zóny (není zaměřené): východně od kardio zóny, otevřenou stranou
+   (v lokálních souřadnicích jih) ke kardiu, zrcadlová stěna na východ. Kód zóny zůstává v lokálních
+   souřadnicích; pro posun stačí změnit tyto dva řádky. Pohledy kamery se přepočítají samy. */
+Z1.position.set(10.5,0,0);Z1.rotation.y=-Math.PI/2;Z1.updateMatrixWorld(true);
+
+/* ---------------- ZONE 2: KARDIO / SWEAT ZONE ---------------- */
+const Z2=new T.Group();S.add(Z2);P=Z2;
+function signTex(lines,color,w,h,font){const c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');const lh=h/lines.length;
+ const draw=()=>{g.clearRect(0,0,w,h);g.textAlign='center';g.textBaseline='middle';g.font=font;g.shadowColor=color;g.fillStyle=color;
+  for(const blur of [28,12,0]){g.shadowBlur=blur;lines.forEach((l,i)=>g.fillText(l,w/2,lh*(i+.5)))}
+  g.shadowBlur=0;g.fillStyle='rgba(255,255,255,.85)';g.font=font;lines.forEach((l,i)=>g.fillText(l,w/2,lh*(i+.5)))};
+ draw();const t=new T.CanvasTexture(c);t.encoding=T.sRGBEncoding;REDRAW.push(()=>{draw();t.needsUpdate=true});
+ return new T.MeshBasicMaterial({map:t,transparent:true,toneMapped:false,depthWrite:false})}
+function ivy(strands,n=110){const geo=new T.PlaneGeometry(.07,.06);const im=new T.InstancedMesh(geo,M.leaf,strands.length*n);const d=new T.Object3D();let k=0;
+ for(const [x,z,nx,nz,top,len] of strands)for(let i=0;i<n;i++,k++){const t=Math.random(),sp=.26*(1-t*.5),wob=Math.sin(t*9)*.05,off=.04+Math.random()*.14;
+  d.position.set(x+(nz?(Math.random()-.5)*sp+wob:0)+nx*off,top-t*len,z+(nx?(Math.random()-.5)*sp+wob:0)+nz*off);
+  d.rotation.set(Math.random()*1.2-.6,Math.random()*6,Math.random()*6);d.scale.setScalar(.7+Math.random()*.7);d.updateMatrix();im.setMatrixAt(k,d.matrix)}
+ im.castShadow=true;P.add(im)}
+function wireGrid(w,h,x,y,z,ry){const g=new T.Group();for(let a=0;a<=w+.001;a+=.25)box(.012,h,.012,M.frame,a-w/2,h/2,0,g);for(let b=0;b<=h+.001;b+=.25)box(w,.012,.012,M.frame,0,b,0,g);g.position.set(x,y,z);g.rotation.y=ry;P.add(g)}
+function pot(x,z){cyl(.12,.24,M.frame,x,.12+(x<-2.8?.2:0),z)}
+function ledTube(x,y,z,len,rz,ry=0){const o=box(.035,len,.035,M.led,x,y,z);o.rotation.set(0,ry,rz,'YXZ');o.castShadow=false;return o}
+const glass=new T.MeshStandardMaterial({color:0x1b2230,roughness:.08,metalness:.6});
+const mirrorDark=new T.MeshStandardMaterial({color:0x3a3f47,roughness:.06,metalness:1});
+const silver=new T.MeshStandardMaterial({color:0xb9bcc2,roughness:.3,metalness:.9});
+const lobbyFloor=new T.MeshStandardMaterial({color:0x76777b,roughness:.55});
+const lobbyWall=new T.MeshStandardMaterial({color:0xb7b0c8,roughness:.8});
+
+// machine builders (all face -z = toward their console; rotate as needed)
+function treadmill(x,z,ry,variant){const g=new T.Group();
+ box(.86,.22,2.05,M.frame,0,.11,0,g);box(.56,.02,1.75,M.belt,0,.23,.05,g);
+ if(variant)for(const s of [-1,1])box(.1,.02,1.6,M.chrome,s*.34,.235,.05,g);
+ for(const s of [-1,1]){box(.08,1.35,.12,M.frame,s*.38,.8,-.75,g).rotation.x=-.18;box(.06,.06,.45,M.frame,s*.36,1.25,-.62,g).rotation.x=.15}
+ box(.8,.12,.25,M.frame,0,1.45,-.95,g);box(.5,.36,.04,M.frame,0,1.75,-1.02,g).rotation.x=-.25;
+ box(.46,.3,.005,variant?M.screen:M.screenD,0,1.75,-.995,g).rotation.x=-.25;box(.03,.06,.03,M.red,.12,1.5,-.85,g);
+ g.position.set(x,.2,z);g.rotation.y=ry;P.add(g)}
+function airBike(x,z,ry){const g=new T.Group();const fan=new T.Mesh(new T.TorusGeometry(.33,.03,8,40),M.frame);fan.position.set(0,.5,-.35);fan.rotation.y=Math.PI/2;g.add(fan);
+ for(let i=0;i<10;i++)box(.01,.3,.06,M.frame,0,.5,-.35,g).rotation.x=i*Math.PI/10;
+ box(.5,.05,.08,M.frame,0,.06,-.45,g);box(.5,.05,.08,M.frame,0,.06,.55,g);box(.06,.06,1.0,M.frame,0,.12,.05,g);
+ box(.06,.75,.06,M.frame,0,.55,.35,g).rotation.x=-.3;box(.26,.07,.3,M.pad,0,.95,.5,g);box(.22,.3,.6,M.frame,.02,.42,.1,g);
+ for(const s of [-1,1])box(.04,1.1,.04,M.frame,s*.2,.95,-.15,g).rotation.x=s*.15;box(.12,.08,.05,M.screenD,0,1.25,-.28,g);
+ g.position.set(x,0,z);g.rotation.y=ry;P.add(g)}
+function skiErg(x,z,ry){const g=new T.Group();box(.9,.03,1.25,M.wood,0,.015,.2,g);box(.14,2.1,.12,M.frame,0,1.05,0,g);cyl(.22,.12,M.frame,0,.32,.1,'x',g);
+ box(.2,.15,.06,M.screenD,0,1.25,.08,g);box(.6,.06,.08,M.frame,0,2.1,.05,g);
+ box(.04,1.4,.04,M.frame,.12,.6,.45,g).rotation.x=-.75;box(.04,1.4,.04,M.frame,-.12,.6,.45,g).rotation.x=-.75;
+ g.position.set(x,0,z);g.rotation.y=ry;P.add(g)}
+function rower(x,z,ry){const g=new T.Group();
+ box(.12,.08,2.3,silver,0,.32,.25,g);box(.12,.07,2.3,M.frame,0,.27,.25,g);
+ box(.5,.06,.08,M.frame,0,.03,1.35,g);box(.06,.3,.06,M.frame,0,.17,1.35,g);
+ const fan=cyl(.26,.14,M.frame,0,.42,-.95,'x',g);for(let i=0;i<3;i++)box(.15,.03,.02,silver,.08,.42,-.95,g).rotation.x=i*2.09;
+ box(.45,.06,.1,M.frame,0,.03,-1.0,g);box(.08,.5,.08,M.frame,0,.5,-.7,g).rotation.x=.5;
+ box(.15,.1,.05,M.screenD,0,.95,-.62,g);box(.3,.06,.32,M.pad,0,.4,.4,g);
+ for(const s of [-1,1])box(.12,.02,.25,M.frame,s*.11,.32,-.45,g).rotation.x=-.6;
+ g.position.set(x,0,z);g.rotation.y=ry;P.add(g)}
+function stairClimber(x,z,ry){const g=new T.Group();box(.9,.12,1.5,M.frame,0,.06,0,g);
+ for(let i=0;i<6;i++)box(.7,.04,.28,M.frame,0,.3+i*.22,.45-i*.17,g);
+ for(const s of [-1,1]){box(.08,1.9,.08,M.frame,s*.42,1.0,-.35,g).rotation.x=-.25;box(.05,.05,.9,M.frame,s*.45,1.4,0,g).rotation.x=.4}
+ box(.36,.24,.05,M.screenD,0,1.85,-.6,g).rotation.x=-.3;box(.04,.02,.5,new T.MeshBasicMaterial({color:0x2ecc71}),.3,.35,.4,g);
+ g.position.set(x,0,z);g.rotation.y=ry;P.add(g)}
+function bike(x,z,ry,recumbent){const g=new T.Group();box(.5,.05,.08,M.frame,0,.03,-.45,g);box(.5,.05,.08,M.frame,0,.03,.55,g);box(.07,.07,1.0,M.frame,0,.1,.05,g);
+ cyl(.25,.12,M.frame,0,.4,-.3,'x',g);box(.1,.75,.1,M.frame,0,.6,-.45,g).rotation.x=.2;box(.32,.22,.05,M.screenD,0,1.1,-.58,g).rotation.x=-.4;
+ if(recumbent){box(.45,.08,.45,M.pad,0,.5,.35,g);box(.45,.6,.08,M.pad,0,.85,.6,g).rotation.x=-.3}
+ else{box(.07,.7,.07,M.frame,0,.5,.3,g).rotation.x=-.25;box(.24,.07,.3,M.pad,0,.95,.4,g);box(.45,.04,.04,M.frame,0,1.05,-.45,g)}
+ g.position.set(x,0,z);g.rotation.y=ry;P.add(g)}
+function plateMachine(x,z,ry){const g=new T.Group();box(1.2,.06,1.5,silver,0,.03,0,g);box(.1,1.5,.1,silver,-.5,.75,-.5,g);box(.1,1.5,.1,silver,.5,.75,-.5,g);box(1.1,.1,.1,silver,0,1.5,-.5,g);
+ box(.45,.1,1.0,M.pad,0,.55,.2,g);box(.45,.7,.1,M.pad,0,.95,-.3,g);for(const s of [-1,1])cyl(.03,.35,M.chrome,s*.6,.9,-.2,'x',g);
+ g.position.set(x,0,z);g.rotation.y=ry;P.add(g)}
+function column(x,z){const col=new T.Group();box(.7,3.0,.7,M.perfCol,0,1.5,0,col);for(const [a,b] of [[-.36,-.36],[.36,-.36],[-.36,.36],[.36,.36]])box(.04,3.0,.04,M.frame,a,1.5,b,col);
+ for(const [a,b] of [[-.37,0],[.37,0],[0,.37],[0,-.37]]){box(.03,1.2,.03,M.led,a,.75,b,col).castShadow=false;box(.03,1.0,.03,M.led,a,2.05,b,col).castShadow=false}
+ box(1.05,.04,1.05,M.frame,0,1.12,0,col);box(.78,.08,.78,M.chrome,0,.04,0,col);col.position.set(x,0,z);P.add(col)}
+function kettlebell(x,z,s){const g=new T.Group();const b=new T.Mesh(new T.SphereGeometry(.12*s,16,12),M.pad);b.position.y=.12*s;b.castShadow=true;g.add(b);
+ const h=new T.Mesh(new T.TorusGeometry(.08*s,.018*s,8,16,Math.PI),M.pad);h.position.y=.22*s;g.add(h);g.position.set(x,0,z);g.rotation.y=Math.random()*.6-.3;P.add(g)}
+
+{const X0=-7,X1=7,ZN=-4.5,ZS=4.5,H=3.0,W=X1-X0,D=ZS-ZN;
+ const fl=plane(W,D+1,M.floor,0,0,-.5);fl.rotation.x=-Math.PI/2;
+ const ce=ceil(plane(W,D+1,M.ceil,0,H,-.5));ce.rotation.x=Math.PI/2;
+
+ /* west wall: street windows (south part) + slats with TVs (north part) */
+ box(.2,H,D,M.grey,X0-.1,H/2,0);
+ plane(3.55,1.9,M.street,X0+.02,1.15,2.65,Math.PI/2);
+ for(let z=.88;z<=4.45;z+=.89)box(.08,1.9,.08,M.chrome,X0+.05,1.15,z);
+ plane(.85-ZN,H-.6,M.slat,X0+.02,(H-.6)/2+.05,(ZN+.85)/2,Math.PI/2);
+ for(const z of [-3.6,-2.1,-.6]){box(.05,.62,1.1,M.tv,X0+.06,2.05,z);box(.005,.56,1.04,M.screenD,X0+.09,2.05,z).castShadow=false}
+ radiator(X0+.08,.95,-3.0,1.9,.55,Math.PI/2);radiator(X0+.08,.95,-1.0,1.9,.55,Math.PI/2);
+ wireGrid(3.5,2.3,X0+.12,.45,2.65,Math.PI/2);
+ const ws=[];for(let z=1.05;z<4.35;z+=.42+Math.random()*.2)ws.push([X0+.12,z,1,0,2.7,.9+Math.random()*1.4]);ivy(ws,120);
+
+ /* podium along west wall */
+ const PX=-3.8;box(PX-X0,.2,D,M.floor,(X0+PX)/2,.1,0);box(.02,.2,D,M.frame,PX+.01,.1,0);
+ treadmill(-5.4,3.35,Math.PI/2,0);treadmill(-5.4,1.45,Math.PI/2,0);treadmill(-5.4,-.38,Math.PI/2,0);treadmill(-5.4,-1.68,Math.PI/2,1);treadmill(-5.4,-3.5,Math.PI/2,1);
+ for(const x of [-6.5,-6.1]){box(.3,1.05,.25,M.frame,x,.725,ZS-.25);box(.26,.18,.01,M.led,x,1.05,ZS-.38).castShadow=false}
+
+ /* north wall: interior windows, grids, LED tubes, long perforated bench */
+ box(W,H,.2,M.grey,0,H/2,ZN-.1);
+ for(const x of [-1.6,.75,2.75]){box(1.55,1.15,.04,glass,x,1.75,ZN+.01);box(1.65,.06,.08,M.led,x,1.15,ZN+.03).castShadow=false;
+  for(const s of [-1,1])box(.06,1.2,.08,M.grey,x+s*.8,1.75,ZN+.03)}
+ const nGrids=[[-2.85,.7],[-.2,.45],[1.75,.45],[3.4,.35],[-5.1,.6],[-6.6,.4]];
+ for(const [x,w] of nGrids)wireGrid(w,1.9,x,1.0,ZN+.1,0);
+ ledTube(-2.45,1.95,ZN+.15,1.2,-.75);ledTube(-.2,1.9,ZN+.15,1.7,0);ledTube(1.75,1.9,ZN+.15,1.7,0);ledTube(3.3,2.05,ZN+.15,1.3,.7);
+ const ns=[];for(const [x,w] of nGrids.slice(0,4))for(let a=-w/2+.15;a<w/2;a+=.45)ns.push([x+a,ZN+.1,0,1,2.85,.5+Math.random()*1.3]);ivy(ns,90);
+ for(const x of [-2.75,-.5,2.0,3.3])pot(x,ZN+.3);
+ // exterior windows in the NW corner by the treadmills: tall frosted window-door + street window
+ {const white=new T.MeshStandardMaterial({color:0xf2f2f2,roughness:.5});const frost=new T.MeshStandardMaterial({color:0x6d7177,roughness:.4,metalness:.1});
+  box(1.0,2.15,.06,white,-5.95,1.38,ZN+.01);box(.84,1.98,.02,frost,-5.95,1.38,ZN+.05);box(.03,.18,.03,white,-5.6,1.4,ZN+.07);
+  box(1.55,1.25,.06,white,-3.95,1.75,ZN+.01);plane(1.4,1.1,M.street,-3.95,1.75,ZN+.05);box(1.7,.05,.25,M.frame,-3.95,1.1,ZN+.12)}
+ box(X1-.5-X0,.95,.55,M.perfLong,(X0+X1-.5)/2,.475,ZN+.28);box(X1-.5-X0,.04,.6,M.frame,(X0+X1-.5)/2,.97,ZN+.3);
+
+ /* east wall (north half): BODY WEIGHT POWER – black wall, bench, kettlebells, shelf; south half open */
+ const EZ=0.1;
+ box(.2,H,EZ-ZN,M.wall,X1+.1,H/2,(ZN+EZ)/2);
+ const bwp=new T.Mesh(new T.PlaneGeometry(2.9,.36),signTex(['BODY WEIGHT POWER'],'#7fd8ff',1400,170,'600 110px '+SIGN_FONT));bwp.position.set(X1-.02,2.05,-2.2);bwp.rotation.y=-Math.PI/2;Z2.add(bwp);
+ const bl=new T.PointLight(0x46b8ff,1.6,4,2);bl.position.set(X1-.6,2.5,-2.2);Z2.add(bl);
+ box(.04,.12,EZ-ZN,new T.MeshBasicMaterial({color:0x3aa8ff}),X1-.4,H-.72,(ZN+EZ)/2).castShadow=false;
+ box(.5,.85,4.0,M.perfLong,X1-.25,.425,-2.25);box(.55,.04,4.0,M.frame,X1-.27,.87,-2.25);
+ const kb=[1.3,1.0,1.2,1.1,.9,1.2,1.0,1.3,1.1,.9,1.2];kb.forEach((s,i)=>kettlebell(X1-.65-(i%2)*.18,-2.4+i*.15,s));
+ for(let i=0;i<7;i++)cyl(.08,.62,M.pad,4.9+i*.2,.31,ZN+.8);
+ for(let i=0;i<4;i++)box(.7,.12,.32,i%2?M.frame:silver,6.5,.06+i*.12,ZN+.8);
+ // shelf (police) at the end of the black wall: stands perpendicular to the wall, opens to the north; cleaning cabinet on its west end
+ box(.55,H,.6,M.wall,X1-.2,H/2,EZ+.1);
+ const shelf=new T.Group();const SW=1.5,SH=1.75,SD=.42;
+ for(const x of [-SW/2,-.05,SW/2])box(.03,x===SW/2?2.0:SH,SD,M.frame,x,(x===SW/2?2.0:SH)/2,0,shelf);
+ box(SW,SH,.02,new T.MeshStandardMaterial({color:0xe9e9ea,roughness:.7}),0,SH/2,SD/2-.01,shelf);
+ for(const y of [.03,.55,1.0,1.42])box(SW,.025,SD,M.frame,0,y,0,shelf);
+ const bandC=[0xe84393,0x2ecc71,0x3498db,0xf1c40f,0xf48fb1,0x3949ab];bandC.forEach((c,i)=>box(.28,.07,.22,new T.MeshStandardMaterial({color:c,roughness:.6}),-.55+(i%3)*.4+(i>2?.15:0),[.6,1.05,.6,1.47,.6,1.05][i],-.02,shelf));
+ shelf.position.set(X1-.5-SW/2,0,EZ+.05);Z2.add(shelf);
+ {const cx=X1-.5-SW-.22;box(.4,1.35,.42,M.frame,cx,.675,EZ+.05);cyl(.11,.3,new T.MeshStandardMaterial({color:0xf4f4f4,roughness:.8}),cx,1.15,EZ-.12,'x');box(.08,.22,.08,new T.MeshStandardMaterial({color:0xf0a030}),cx+.08,.9,EZ-.14)}
+ // south part of east side is open: passage into the strength part of the gym (zóna Z1 navazuje východně)
+ box(.5,H,.4,M.slat,X1+.25,H/2,ZS-.1);
+
+ /* south wall: mirror wall west, entrance, glass partition east */
+ const EX0=-2.6,EX1=.35;
+ box(EX0-X0,H,.2,M.grey,(X0+EX0)/2,H/2,ZS+.1);
+ mirror(-4.15,1.5,ZS,.6,Math.PI);mirror(-5.6,1.75,ZS,.55,Math.PI);
+ box(EX1-EX0+1.24,H-2.25,.46,M.frame,(EX0+EX1)/2,2.25+(H-2.25)/2,ZS+.08);
+ const km=new T.Mesh(new T.PlaneGeometry(1.5,.55),signTex(['KEEP','MOVING'],'#ffffff',700,260,'600 100px '+SIGN_FONT));km.position.set((EX0+EX1)/2,2.6,ZS-.17);km.rotation.y=Math.PI;Z2.add(km);
+ const sz=new T.Mesh(new T.PlaneGeometry(1.5,.55),signTex(['SWEAT','ZONE'],'#ffffff',700,260,'600 100px '+SIGN_FONT));sz.position.set((EX0+EX1)/2,2.6,ZS+.33);Z2.add(sz);
+ for(const [x,s] of [[EX0-.3,1],[EX1+.3,-1]]){box(.6,2.25,.46,M.perfCol,x,1.125,ZS+.08);box(.64,2.29,.4,M.frame,x,1.125,ZS+.08);
+  for(const f of [-1,1])for(const k of [0,.16]){const zz=ZS+.08+f*.245,cx=x+s*(k-.05);ledTube(cx,1.38,zz,.62,s*.6);ledTube(cx,.88,zz,.62,-s*.6)}}
+ // ---------- LOBBY / RECEPCE (south of the Sweat Zone, laid out from the hand sketch) ----------
+ {const L0=ZS+.2,LS=ZS+12.55,LE=3.4;           // lobby bounds: west entrance wall, east wall, south wall
+  const AR=2.4;                                  // poloměr kulaté stěny (pravidelný čtvrtkruh)
+  const LOGO_BLUE='#2f7dff';                     // jednobarevný nápis O'GYM na kulaté stěně a logo na rovné zdi
+  const BW=-1.59,BN=ZS+4.0,ACX=BW-AR,ACZ=BN+AR,LW=ACX-7.0; // straight wall from the entrance door is 7 m, then the quarter circle // block (WC etc.) with rounded NE corner
+  const white=new T.MeshStandardMaterial({color:0xeeeef0,roughness:.85});
+  const plaster=new T.MeshStandardMaterial({map:greyWallT.clone(),color:0xd9d6d2,roughness:.9});plaster.map.needsUpdate=true;plaster.map.repeat.set(4,1.2);
+  const black=new T.MeshStandardMaterial({color:0x141416,roughness:.6});
+  const steel=new T.MeshStandardMaterial({color:0xb4b7bb,roughness:.28,metalness:.85});
+  const poly=new T.MeshStandardMaterial({color:0xc4c7cd,roughness:.35,metalness:.1});
+  const wireW=new T.MeshStandardMaterial({color:0xf4f4f4,roughness:.5});
+  function wgrid(w,h,x,y,z,ry){const g=new T.Group();for(let a=0;a<=w+.001;a+=.2)box(.01,h,.01,wireW,a-w/2,h/2,0,g);for(let b=0;b<=h+.001;b+=.2)box(w,.01,.01,wireW,0,b,0,g);g.position.set(x,y,z);g.rotation.y=ry;P.add(g)}
+  function iconMat(kind){const c=document.createElement('canvas');c.width=128;c.height=256;const g=c.getContext('2d');g.fillStyle='#fff';g.shadowColor='#fff';g.shadowBlur=14;
+   g.beginPath();g.arc(64,40,24,0,7);g.fill();
+   if(kind==='man'){g.fillRect(36,74,56,92);g.fillRect(40,160,20,84);g.fillRect(68,160,20,84)}
+   else if(kind==='woman'){g.beginPath();g.moveTo(64,72);g.lineTo(104,184);g.lineTo(24,184);g.closePath();g.fill();g.fillRect(44,180,16,64);g.fillRect(68,180,16,64)}
+   else{g.lineWidth=14;g.strokeStyle='#fff';g.beginPath();g.arc(58,176,46,0,7);g.stroke();g.fillRect(50,70,16,80);g.fillRect(50,140,60,14);g.fillRect(98,140,14,70)}
+   const t=new T.CanvasTexture(c);t.encoding=T.sRGBEncoding;return new T.MeshBasicMaterial({map:t,transparent:true,toneMapped:false})}
+
+  // shell: floor + ceiling over the whole lobby rectangle, outer walls
+  const lf=plane(LE-LW,LS-ZS,lobbyFloor,(LW+LE)/2,0,(ZS+LS)/2);lf.rotation.x=-Math.PI/2;
+  const lc=ceil(plane(LE-LW,LS-ZS,new T.MeshStandardMaterial({color:0xe9e8ec,roughness:.9}),(LW+LE)/2,H,(ZS+LS)/2));lc.rotation.x=Math.PI/2;
+  box(.2,H,BN-ZS,white,LW-.1,H/2,(ZS+BN)/2);                 // west wall (entrance)
+  box(.2,H,LS-ZS,plaster,LE+.1,H/2,(ZS+LS)/2);               // east wall
+  box(LE-BW,H,.2,black,(BW+LE)/2,H/2,LS+.1);                 // south wall (black, RECHARGE)
+  plane(EX0-.6-LW,H,white,(LW+EX0-.6)/2,H/2,ZS+.21);         // north wall faces, lobby side
+  plane(LE-EX1-.62,H,plaster,(EX1+.62+LE)/2,H/2,ZS+.15);
+  ceil(box(EX0-.6-LW,.4,.5,M.duct,(LW+EX0-.6)/2,H-.32,ZS+.5)).castShadow=false;
+
+  /* entrance corner (VSTUP): glass double door on the west wall, shoe rack + bench, carpet */
+  {const fr=new T.MeshStandardMaterial({color:0xf4f4f4,roughness:.4});const gl=new T.MeshStandardMaterial({color:0x1f2a38,roughness:.05,metalness:.5,transparent:true,opacity:.85});
+   const dz=ZS+2.2;box(.1,2.85,1.7,fr,LW+.02,1.43,dz);box(.04,2.1,.72,gl,LW+.06,1.08,dz-.39);box(.04,2.1,.72,gl,LW+.06,1.08,dz+.39);box(.04,.6,1.5,gl,LW+.06,2.5,dz);
+   box(.06,.04,.22,M.chrome,LW+.12,1.05,dz-.12);box(.06,.04,.22,M.chrome,LW+.12,1.05,dz+.12)}
+  const shoe=new T.Group();const sg=new T.MeshStandardMaterial({color:0xdadada});box(.8,.9,.33,white,0,.45,0,shoe);for(const y of [.3,.6])box(.76,.02,.31,sg,0,y,.01,shoe);shoe.position.set(LW+.55,0,ZS+.4);Z2.add(shoe);
+  box(.45,.42,1.9,black,LW+1.2,.21,ZS+1.55);
+  const carpet=plane(2.2,3.4,new T.MeshStandardMaterial({color:0x232427,roughness:1}),LW+1.3,.005,ZS+2.0);carpet.rotation.x=-Math.PI/2;
+  // grid with ivy + radiator on the north wall, between shoe rack and portal
+  const rad=new T.Group();for(let i=0;i<18;i++)box(.025,.62,.08,white,-.45+i*.05,0,0,rad);rad.position.set(-4.0,.55,ZS+.27);Z2.add(rad);
+  wgrid(1.9,2.6,-4.15,.1,ZS+.3,0);
+  ivy([[-4.9,ZS+.3,0,1,2.75,1.3],[-4.4,ZS+.3,0,1,2.75,1.6],[-3.9,ZS+.3,0,1,2.75,1.1],[-3.45,ZS+.3,0,1,2.75,1.4]],110);
+
+  /* block with WC: rounded NE corner = curved translucent wall with the O'GYM projection */
+  box(ACX-LW,H,ACZ-BN,poly,(LW+ACX)/2,H/2,(BN+ACZ)/2);
+  box(BW-LW,H,LS-ACZ,poly,(LW+BW)/2,H/2,(ACZ+LS)/2);
+  const cvs=document.createElement('canvas');cvs.width=2048;cvs.height=512;const drawCw=()=>{const g=cvs.getContext('2d');g.fillStyle='#c7cad1';g.fillRect(0,0,2048,512);
+   for(let x=0;x<2048;x+=10){g.fillStyle='rgba(255,255,255,.18)';g.fillRect(x,0,3,512)}
+   g.textAlign='center';g.textBaseline='middle';g.font='600 300px '+SIGN_FONT;
+   // textura se natahuje po délce oblouku: písmena zúžit tak, aby na stěně měla stejnou šířku jako dřív
+   // (původní eliptický oblouk 2,4 × 4,2 m byl dlouhý ≈ 5,3 m), a zároveň se vešla na kratší oblouk
+   const parts=[["O'",LOGO_BLUE],['G',LOGO_BLUE],['YM',LOGO_BLUE]],gap=70,ws=parts.map(([t])=>g.measureText(t).width),sum=ws.reduce((a,b)=>a+b,0);
+   const s=Math.min(1.45*5.3/(AR*Math.PI/2),(2048*.92-gap*(parts.length-1))/sum);
+   let x=(2048-sum*s-gap*(parts.length-1))/2;
+   parts.forEach(([t,c],i)=>{g.save();g.translate(x+ws[i]*s/2,270);g.scale(s,1);g.shadowColor=c;g.shadowBlur=40;g.fillStyle=c;g.fillText(t,0,0);g.restore();x+=ws[i]*s+gap})
+   };drawCw();
+  const cvT=new T.CanvasTexture(cvs);cvT.encoding=T.sRGBEncoding;REDRAW.push(()=>{drawCw();cvT.needsUpdate=true});
+  const cwM=new T.MeshStandardMaterial({map:cvT,roughness:.35,emissive:0xffffff,emissiveMap:cvT,emissiveIntensity:.35});
+  const cw=new T.Mesh(new T.CylinderGeometry(AR,AR,H,48,1,false,Math.PI/2,Math.PI/2),[cwM,poly,poly]);
+  cw.position.set(ACX,H/2,ACZ);cw.castShadow=true;Z2.add(cw);
+  box(.06,2.05,.85,black,-5.15,1.03,BN-.03).rotation.y=Math.PI/2;
+  /* piktogram O'GYM podle brand manuálu (str. 3–4): silný vnější kruh, tenčí vnitřní kruh, plný střed.
+     Proporce z ochranné zóny (x = tloušťka vnitřního kruhu): vnější kruh 2x, mezera 3x, vnitřní kruh x, mezera 3x;
+     v poměru k vnějšímu poloměru: vnější kruh 0,824–1, vnitřní kruh 0,462–0,550, střed poloměr 0,19 */
+  {const c=document.createElement('canvas');c.width=c.height=512;const g=c.getContext('2d');const R=228;
+   g.fillStyle=LOGO_BLUE;g.shadowColor=LOGO_BLUE;g.shadowBlur=28;
+   for(const [ro,ri] of [[1,.824],[.55,.462],[.19,0]]){g.beginPath();g.arc(256,256,R*ro,0,Math.PI*2);if(ri)g.arc(256,256,R*ri,0,Math.PI*2,true);g.fill()}
+   const t=new T.CanvasTexture(c);t.encoding=T.sRGBEncoding;const m=new T.Mesh(new T.PlaneGeometry(1.7,1.7),new T.MeshBasicMaterial({map:t,transparent:true,toneMapped:false}));m.position.set(LW+2.3,1.5,BN-.01);m.rotation.y=Math.PI;Z2.add(m)}            // door in the block's north face
+  for(const [z,ic] of [[ZS+11.5,'man'],[ZS+9.7,'woman']]){box(.06,2.05,.85,black,BW+.03,1.03,z);
+   const ico=new T.Mesh(new T.PlaneGeometry(.2,.4),iconMat(ic));ico.position.set(BW+.08,1.55,z-.7);ico.rotation.y=Math.PI/2;Z2.add(ico)}
+
+  /* bar: glass-block counter perpendicular to the Sweat Zone wall, empty stainless back counter on the east wall */
+  const gbC=document.createElement('canvas');gbC.width=gbC.height=256;{const g=gbC.getContext('2d');g.fillStyle='#c9d2ff';g.fillRect(0,0,256,256);for(let y=0;y<4;y++)for(let x=0;x<4;x++){const gr=g.createRadialGradient(x*64+32,y*64+32,4,x*64+32,y*64+32,34);gr.addColorStop(0,'#3f57ff');gr.addColorStop(.75,'#2236e8');gr.addColorStop(1,'#8b9cff');g.fillStyle=gr;g.fillRect(x*64+4,y*64+4,56,56)}}
+  const gbT=new T.CanvasTexture(gbC);gbT.encoding=T.sRGBEncoding;gbT.wrapS=gbT.wrapT=T.RepeatWrapping;
+  const glassBlock=(len)=>{const t=gbT.clone();t.needsUpdate=true;t.repeat.set(len/.8,1.4);return new T.MeshBasicMaterial({map:t,toneMapped:false})};
+  const BX=1.56,BZ1=ZS+5.7;                      // pult je rovný, bez zalomení, stejně dlouhý jako linka u zdi (KZ1); počítač stojí na jeho konci
+  box(.36,1.08,BZ1-L0,glassBlock(BZ1-L0),BX,.54,(L0+BZ1)/2);
+  box(.52,.04,BZ1-L0+.1,steel,BX+.04,1.1,(L0+BZ1)/2);
+  const blue=new T.PointLight(0x3a4dff,1.0,3.5,2);blue.position.set(BX-.7,.6,ZS+2.6);Z2.add(blue);
+  for(let i=0;i<5;i++){const sz=ZS+.9+i*.85,g=new T.Group();for(const [a,b] of [[-.17,-.17],[.17,-.17],[-.17,.17],[.17,.17]])box(.015,.75,.015,wireW,a,.375,b,g);
+   box(.36,.02,.36,wireW,0,.75,0,g);for(let k=0;k<4;k++)box(.36,.012,.012,wireW,0,.82+k*.06,.17,g);for(const a of [-.17,.17])box(.015,.25,.015,wireW,a,.87,.17,g);
+   g.position.set(BX-.5,0,sz);g.rotation.y=-Math.PI/2;Z2.add(g)}
+  const KZ1=BZ1;
+  box(.6,.9,KZ1-L0,steel,LE-.3,.45,(L0+KZ1)/2);box(.64,.04,KZ1-L0,new T.MeshStandardMaterial({color:0x2a2b2e,roughness:.4}),LE-.32,.92,(L0+KZ1)/2);
+  for(let i=1;i<6;i++)box(.56,.8,.005,new T.MeshStandardMaterial({color:0x8e9196}),LE-.3,.45,L0+i*.92);
+  // computer on the bar (white all-in-one, screen towards the staff side) + receipt printer
+  {const wm=new T.MeshStandardMaterial({color:0xf3f3f5,roughness:.35,metalness:.1});const cz=BZ1+.05-.31-.04,cx=BX+.02;   // monitor (šířka 0,62 m) končí 4 cm před koncem desky pultu (BZ1+0,05)
+   box(.16,.012,.2,wm,cx,1.126,cz);box(.03,.24,.12,wm,cx-.03,1.24,cz).rotation.z=.08;
+   box(.025,.44,.62,wm,cx+.01,1.46,cz);box(.004,.36,.58,new T.MeshBasicMaterial({color:0x2d5bd8}),cx+.025,1.48,cz).castShadow=false;
+   box(.12,.1,.12,wm,cx+.02,1.17,cz-.55);box(.11,.012,.1,M.frame,cx+.02,1.226,cz-.55)}
+  // protein tubs and pouches on the floating wall shelves above the back counter
+  {const sx=(BX+LE)/2+.2,cols=[0x111214,0xf2f2f2,0x1d2a6b,0x111214,0xb3122e,0x111214,0xf2f2f2,0x2a6b3a,0x111214,0xe8a317];
+   [1.57,1.97].forEach((sy,row)=>{for(let i=0;i<5;i++){const k=row*5+i,c=cols[k],r=.075+(k%3)*.01,h=.2+(k%4)*.025,x=sx-.38+i*.19,z=ZS+.36;
+    if(row===1&&i>2){box(.13,.24,.05,new T.MeshStandardMaterial({color:[0x6a1b9a,0xc62828][i-3],roughness:.5}),x,sy+.12,z);continue}
+    cyl(r,h,new T.MeshStandardMaterial({color:c,roughness:.45}),x,sy+h/2,z);
+    cyl(r+.002,h*.38,new T.MeshStandardMaterial({color:[0xe84393,0x3aa8ff,0xf1c40f,0x2ecc71,0xffffff][k%5],roughness:.5}),x,sy+h*.52,z);
+    cyl(r*.95,.03,new T.MeshStandardMaterial({color:0x222222,roughness:.6}),x,sy+h+.015,z)}})}
+  {const fg=new T.Group();box(.62,1.75,.65,black,0,.875,0,fg);box(.01,1.5,.55,new T.MeshStandardMaterial({color:0x0b0d12,roughness:.05,metalness:.6}),-.315,.95,0,fg);fg.position.set(LE-.32,0,KZ1+.4);Z2.add(fg)}
+  for(const y of [1.55,1.95]){box(1.0,.04,.25,black,(BX+LE)/2+.2,y,ZS+.34);box(.9,.01,.02,M.led,(BX+LE)/2+.2,y-.03,ZS+.44).castShadow=false}
+  const og=new T.Mesh(new T.PlaneGeometry(1.5,.42),signTex(["O'GYM"],'#eaf6ff',800,220,'600 150px '+SIGN_FONT));og.position.set(LE-.02,2.05,ZS+3.2);og.rotation.y=-Math.PI/2;Z2.add(og);
+  for(const [r,y] of [[.85,H-.55],[.6,H-.68]]){const ring=new T.Mesh(new T.TorusGeometry(r,.03,8,64),M.led);ring.rotation.x=Math.PI/2;ring.position.set((BX+LE)/2-.1,y,ZS+2.6);Z2.add(ring);ceil(ring)}
+  const rl=new T.PointLight(0xfff6ea,1.0,6,2);rl.position.set((BX+LE)/2,H-.8,ZS+2.6);Z2.add(rl);
+  box(.4,1.25,.42,M.frame,EX1+.85,.625,ZS+.45);
+  // second passage on the east wall (towards the strength part)
+  {const oz=ZS+7.0;box(.3,H-2.25,1.45,black,LE+.05,2.25+(H-2.25)/2,oz);for(const s of [-1,1]){box(.3,2.25,.25,M.perfCol,LE+.05,1.125,oz+s*.6);
+    for(const k of [0,.14]){const t1=ledTube(LE-.12,1.36,oz+s*.6+(k-.07),.5,0);t1.rotation.set(-s*.6,0,0);const t2=ledTube(LE-.12,.94,oz+s*.6+(k-.07),.5,0);t2.rotation.set(s*.6,0,0)}}
+   plane(.95,2.25,new T.MeshBasicMaterial({color:0x050506}),LE+.35,1.125,oz,-Math.PI/2)}
+
+  /* lounge at the south end along the east wall: chairs, tables, ivy grid; RECHARGE wall */
+  wgrid(4.4,2.8,LE-.06,.05,ZS+10.3,-Math.PI/2);
+  ivy([[LE-.08,ZS+8.6,-1,0,2.8,1.6],[LE-.08,ZS+9.4,-1,0,2.8,2.0],[LE-.08,ZS+10.3,-1,0,2.8,1.2],[LE-.08,ZS+11.2,-1,0,2.8,1.8],[LE-.08,ZS+12.0,-1,0,2.8,1.4]],100);
+  const rc=new T.Mesh(new T.PlaneGeometry(1.4,.22),signTex(['RECHARGE'],'#3a3b40',700,110,'600 80px '+SIGN_FONT));rc.position.set(1.6,1.65,LS-.01);rc.rotation.y=Math.PI;Z2.add(rc);
+  const wc=new T.Mesh(new T.PlaneGeometry(.22,.44),iconMat('wc'));wc.position.set(-.2,1.75,LS-.01);wc.rotation.y=Math.PI;Z2.add(wc);
+  box(.85,2.05,.04,new T.MeshStandardMaterial({color:0x0c0c0e,roughness:.4}),-.9,1.03,LS-.02);cyl(.07,.4,M.red,.25,.9,LS-.08);
+  const pink=new T.MeshStandardMaterial({color:0xe4b9b0,roughness:.95}),greyF=new T.MeshStandardMaterial({color:0xc9c7c3,roughness:.95}),navy=new T.MeshStandardMaterial({color:0x1d2442,roughness:.9}),tableM=new T.MeshStandardMaterial({color:0x9b9894,roughness:.6});
+  function chair(x,z,m,ry){const g=new T.Group();const s=new T.Mesh(new T.SphereGeometry(.4,24,16),m);s.scale.set(1,.55,.95);s.position.y=.3;s.castShadow=true;g.add(s);const b=new T.Mesh(new T.SphereGeometry(.38,24,16),m);b.scale.set(1,1.05,.55);b.position.set(0,.68,-.2);b.castShadow=true;g.add(b);g.position.set(x,0,z);g.rotation.y=ry;Z2.add(g)}
+  function table(x,z,r){cyl(r,.04,tableM,x,.48,z);cyl(r*.45,.46,tableM,x,.23,z)}
+  table(2.05,ZS+11.4,.4);table(2.35,ZS+10.0,.42);table(2.3,ZS+8.65,.38);
+  chair(2.75,ZS+12.0,greyF,-2.2);chair(2.95,ZS+11.15,pink,-1.6);chair(2.85,ZS+9.15,pink,-1.4);
+  cyl(.24,.44,navy,1.4,.22,ZS+10.6);cyl(.24,.44,navy,1.6,.22,ZS+8.1);
+
+  // lights
+  for(const [x,z,ry] of [[LW+2.2,ZS+2.0,0],[-4.6,ZS+2.0,0],[.6,ZS+6.6,Math.PI/2],[.6,ZS+10.2,Math.PI/2]]){const o=box(2.2,.03,.05,M.led,x,H-.03,z);o.rotation.y=ry;o.castShadow=false;ceil(o)}
+  for(const [x,z,c] of [[LW+2.0,ZS+2.0,0xd8c8ff],[-7.6,ZS+2.0,0xfff1ea],[-4.6,ZS+1.4,0xd8c8ff],[-2.2,ZS+1.6,0xb79bff],[.6,ZS+6.6,0xfff1ea],[.8,ZS+10.4,0xfff1ea],[2.6,ZS+11.6,0xd8c8ff]]){const p=new T.PointLight(c,.55,7,2);p.position.set(x,H-.4,z);Z2.add(p)}
+ }
+
+ // glass partition east of entrance
+ box(X1-EX1,H,.1,M.frame,(EX1+X1)/2,H/2,ZS+.08);{const mw=X1-EX1-1.0,mh=2.55;const mm=mirrorMesh(new T.PlaneGeometry(mw,mh),Math.min(innerWidth,1024),Math.min(innerWidth,512));mm.position.set((EX1+.9+X1)/2,1.33,ZS+.02);mm.rotation.y=Math.PI;Z2.add(mm)}
+ for(const x of [EX1+.55,2.6,4.6,6.75])box(.42,H,.2,M.slat,x,H/2,ZS-.02);
+ bike(3.45,3.7,Math.PI,true);stairClimber(5.25,3.6,Math.PI);
+
+ /* free floor: columns, rowers, bikes, ski erg */
+ column(-3.45,-.2);column(1.9,-.2);             // oba sloupy v jedné linii (z −0,2), rozestup 5,35 m
+ skiErg(-3.3,-1.35,Math.PI);airBike(-3.4,1.1,Math.PI);   // ski erg (Hyrox): vysoká věž u sloupu, plošina na sever
+ rower(.3,-.2,-Math.PI/2);                       // veslo posunuté spolu se sloupem
+
+ /* ducts + ceiling lights */
+ for(const d of [box(10.4,.38,.55,M.duct,(X0+3.4)/2,H-.45,ZN+.3),box(.55,.38,D-.6,M.duct,X0+.3,H-.45,0),
+  box(.55,.38,EZ-ZN,M.duct,X1-.3,H-.35,(ZN+EZ)/2),box(X1-3.4,.38,.55,M.duct,(3.4+X1)/2,H-.45,ZN+.3)]){ceil(d).castShadow=false}
+ for(const [x,z,ry] of [[-3.4,ZN+.58,0],[-.9,ZN+.58,0],[1.6,ZN+.58,0],[X0+.58,-1.8,Math.PI/2],[X0+.58,1.2,Math.PI/2]]){const o=ceil(box(.6,.18,.01,M.grille,x,H-.45,z));o.rotation.y=ry;o.castShadow=false}
+ const zig=[[[-.2,1.8],[1.6,2.4],[3.2,1.6]],[[1.2,3.2],[3.0,3.7],[4.6,3.0]],[[3.6,-.2],[5.6,.6],[6.6,-.6]],[[-1.4,3.6],[-.2,3.2],[.2,2.4]]];
+ for(const pts of zig)for(let i=0;i<pts.length-1;i++){const [ax,az]=pts[i],[bx,bz]=pts[i+1];const len=Math.hypot(bx-ax,bz-az);const o=ceil(box(len,.025,.05,M.led,(ax+bx)/2,H-.02,(az+bz)/2));o.rotation.y=-Math.atan2(bz-az,bx-ax);o.castShadow=false}
+ Z2.add(new T.HemisphereLight(0xa0a6b2,0x0a0a0b,.5));
+ const sp=[[-4.8,2.6],[-4.8,-1.6],[-1.2,-2.6],[1.2,.4],[-1.0,1.6],[-3.2,-3.4],[2.0,-3.0],[-4.8,.4],[-1.8,3.6]];
+ sp.forEach(([x,z],i)=>{const s=new T.SpotLight(0xfff6ea,1.6,9,1.0,.6,1.6);s.position.set(x,H-.05,z);s.target.position.set(x,0,z-.3);if(i<4){s.castShadow=true;s.shadow.mapSize.set(SHADOW,SHADOW);s.shadow.bias=-.0004}Z2.add(s,s.target);ceil(box(.6,.04,.6,M.led,x,H-.02,z)).castShadow=false});
+ for(const [x,z] of [[2.2,2.8],[4.8,-.4],[4.6,3.2]]){const p=new T.PointLight(0xfff6ea,.9,6,2);p.position.set(x,H-.3,z);Z2.add(p)}
+ const day=new T.DirectionalLight(0xc8d6ff,.4);day.position.set(-12,2,2);day.target.position.set(-4,0,2);Z2.add(day,day.target);
+}
+
+/* ---------------- výkon: sloučení statické geometrie ----------------
+   Každá krabička byla samostatný objekt (~960 vykreslovacích volání na snímek). Statické objekty se
+   stejným materiálem se tu spojí do jedné geometrie, vzhled zůstává stejný. */
+function matKey(m){return [m.type,m.color&&m.color.getHex(),m.roughness,m.metalness,m.map&&m.map.uuid,m.emissive&&m.emissive.getHex(),m.emissiveMap&&m.emissiveMap.uuid,m.emissiveIntensity,m.side,m.toneMapped,m.depthWrite].join('|')}
+function mergeStatic(root){
+ root.updateMatrixWorld(true);const inv=new T.Matrix4().copy(root.matrixWorld).invert();
+ const ceilSet=new Set(CEIL),canon=new Map(),buckets=new Map(),gone=new Set();
+ root.traverse(o=>{
+  if(o.type!=='Mesh'||Array.isArray(o.material)||o.material.transparent||o.userData.keep)return;
+  const k=matKey(o.material);if(!canon.has(k))canon.set(k,o.material);
+  const c=ceilSet.has(o),key=k+'|'+o.castShadow+'|'+o.receiveShadow+'|'+c;
+  const g=o.geometry.clone();g.applyMatrix4(new T.Matrix4().multiplyMatrices(inv,o.matrixWorld));
+  for(const n of Object.keys(g.attributes))if(n!=='position'&&n!=='normal'&&n!=='uv')g.deleteAttribute(n);
+  if(!g.attributes.uv)return;
+  let b=buckets.get(key);if(!b)buckets.set(key,b={mat:canon.get(k),cast:o.castShadow,recv:o.receiveShadow,ceil:c,geos:[]});b.geos.push(g);gone.add(o)});
+ for(const o of gone){o.parent.remove(o);o.geometry.dispose()}
+ for(let i=CEIL.length-1;i>=0;i--)if(gone.has(CEIL[i]))CEIL.splice(i,1);
+ for(const b of buckets.values()){let gs=b.geos;if(gs.some(g=>!g.index))gs=gs.map(g=>g.index?g.toNonIndexed():g);
+  const merged=T.BufferGeometryUtils.mergeBufferGeometries(gs,false);gs.forEach(g=>g.dispose());if(!merged)continue;
+  const m=new T.Mesh(merged,b.mat);m.castShadow=b.cast;m.receiveShadow=b.recv;m.matrixAutoUpdate=false;root.add(m);if(b.ceil)CEIL.push(m)}}
+mergeStatic(Z1);mergeStatic(Z2);
+
+/* odraz prostředí pro zrcadla bez živého odrazu: nasnímá se jednou při startu */
+{const rt=new T.WebGLCubeRenderTarget(LOW?128:256,{generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter});rt.texture.encoding=T.sRGBEncoding;
+ const cc=new T.CubeCamera(.05,40,rt);cc.position.set(0,1.6,1);S.add(cc);
+ for(const m of MIRRORS){m.fake.visible=false;if(m.real)m.real.visible=false}
+ S.fog.near=200;S.fog.far=400;cc.update(R,S);S.remove(cc);   // první vykreslení zároveň spočítá stíny
+ fakeMirrorM.envMap=rt.texture;fakeMirrorM.needsUpdate=true}
+
+/* ---------------- views + UI ---------------- */
+/* přehled: kamera se natočí a oddálí tak, aby celé fitko vyplnilo obrazovku (i na výšku na mobilu)
+   a nezakrylo ho horní menu ani spodní lišta */
+const OV_T=new T.Vector3(1.5,0,6.3);   // střed celého fitka
+const OV_PTS=[];   // rohy skutečného půdorysu místností (z ROOMS), doplní se při prvním použití
+function ovFit(dir){if(!OV_PTS.length)for(const r of Object.values(ROOMS))for(const [x0,x1,z0,z1] of r.rects)for(const x of [x0,x1])for(const z of [z0,z1])for(const y of [0,3.3])OV_PTS.push(new T.Vector3(x,y,z));
+ const c2=cam.clone(),v=new T.Vector3();let lo=3,hi=150;
+ for(let i=0;i<28;i++){const mid=(lo+hi)/2;c2.position.copy(OV_T).addScaledVector(dir,mid);c2.lookAt(OV_T);c2.updateMatrixWorld();
+  const ok=OV_PTS.every(p=>{v.copy(p).project(c2);return Math.abs(v.x)<.94&&v.y<.56&&v.y>-.8});if(ok)hi=mid;else lo=mid}return hi}
+function ovView(top){let best=null;
+ for(const a of top?[0]:[-15,-35,5,-55,25,45]){const r=T.MathUtils.degToRad(a),d=top?new T.Vector3(0,1,.02).normalize():new T.Vector3(Math.sin(r),1.05,Math.cos(r)).normalize();
+  const dist=ovFit(d);if(!best||dist<best.dist*.95)best={dist,d}}
+ return [OV_T.clone().addScaledVector(best.d,best.dist).toArray(),OV_T.toArray()]}
+const ZONES={
+ prehled:{title:'Celé fitko',fog:[200,400],maxD:70,views:{'Přehled':()=>ovView(false),'Půdorys':()=>ovView(true)}},
+ silova:{local:Z1,title:'Silová zóna',views:{'Celek':[[3.6,2.6,4.6],[-.5,.9,-1.6]],'Od vstupu':[[3.2,1.65,3.0],[-.4,1.1,-2.2]],'Bench press':[[2.9,1.4,.3],[1.2,.75,-1.5]],'Zrcadla':[[-.6,1.6,.9],[-1.4,1.6,-3.4]],'Půdorys':[[0,11.5,1.5],[0,0,0]]}},
+ kardio:{grp:Z2,title:'Kardio zóna',views:{'Celek':[[6.4,2.7,3.7],[-2.4,.6,-.9]],'Od vstupu':[[-1.12,1.7,7.4],[-1.12,1.4,-2.5]],'Běžecké pásy':[[-1.0,2.0,3.2],[-6.2,1.0,-1.2]],'Okno u pásů':[[-1.4,1.9,-1.9],[-5.3,1.35,-4.5]],'Body weight':[[2.6,1.7,-3.3],[7,1.2,-1.4]],'Půdorys':[[0,18,2],[0,0,0]]}},
+ recepce:{grp:Z2,title:'Recepce',views:{'Celek':[[1.7,2.6,16.6],[-.3,.8,6.0]],'Bar':[[-.6,1.7,10.0],[2.7,1.0,5.4]],'Proteiny':[[1.6,1.7,7.0],[2.9,1.75,4.6]],'Počítač':[[2.6,1.6,11.0],[1.5,1.25,9.9]],'Kulatá stěna':[[1.0,1.75,5.4],[-2.6,1.4,9.6]],'Lounge':[[.0,1.75,11.0],[2.7,.7,16.4]],'Vstup':[[-5.7,1.7,8.1],[.5,1.2,5.2]],'Logo na zdi':[[-8.69,1.55,5.4],[-8.69,1.5,8.5]],'Vstupní dveře':[[-7.6,1.5,6.7],[-11,1.3,6.7]],'Od vstupních dveří':[[-10.2,1.7,6.9],[.5,1.2,7.6]],'Vstup do Sweat Zone':[[-.9,1.7,9.0],[-1.12,1.4,3.6]],'Půdorys':[[-.5,27,7.5],[-.5,0,6.0]]}},
+};
+// silová zóna má pohledy v lokálních souřadnicích -> přepočet na svět podle jejího umístění
+for(const z of Object.values(ZONES))if(z.local)for(const k in z.views)z.views[k]=z.views[k].map(a=>z.local.localToWorld(new T.Vector3(...a)).toArray());
+ZONES.silova.fog=[14,26];ZONES.kardio.fog=ZONES.recepce.fog=[24,50];
+for(const z of Object.values(ZONES)){if(!z.maxD)z.maxD=24;if(!z.views['Přehled']&&!z.views['Celek'])throw Error('zone without default view')}
+
+/* místnosti v přehledu: plocha pro kliknutí, zvýraznění a místo popisku (x0,x1,z0,z1 v metrech) */
+const ROOMS={silova:{rects:[[7.0,14.0,-4.5,4.5]],at:[10.5,3.7,0]},kardio:{rects:[[-7,7,-4.5,4.5]],at:[0,3.6,0]},recepce:{rects:[[-11,3.4,4.6,8.5],[-1.59,3.4,8.5,17.05]],at:[.6,3.6,10.2]}};
+const PICKS=[],veilM=new T.MeshBasicMaterial({color:0xf4f6ff,transparent:true,opacity:.1,depthWrite:false,toneMapped:false});
+for(const [id,r] of Object.entries(ROOMS)){r.veil=new T.Group();r.veil.visible=false;S.add(r.veil);
+ for(const [x0,x1,z0,z1] of r.rects){const p=new T.Mesh(new T.BoxGeometry(x1-x0,3.4,z1-z0),new T.MeshBasicMaterial());p.position.set((x0+x1)/2,1.7,(z0+z1)/2);p.visible=false;p.userData.zone=id;S.add(p);PICKS.push(p);
+  const v=new T.Mesh(new T.PlaneGeometry(x1-x0,z1-z0),veilM);v.rotation.x=-Math.PI/2;v.position.set((x0+x1)/2,3.36,(z0+z1)/2);r.veil.add(v)}
+ r.el=document.querySelector(`.lbl[data-z="${id}"]`);r.p=new T.Vector3(...r.at)}
+
+let zone='prehled',view='Přehled',goal=null,auto=true,hover=null;const rm=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const bar=document.getElementById('bar'),ttl=document.getElementById('ttl'),hint=document.getElementById('hint');
+const defView=z=>ZONES[z].views['Přehled']?'Přehled':'Celek';
+function go(name,instant){let v=ZONES[zone].views[name];if(typeof v==='function')v=v();view=name;const [p,t]=v;
+ goal={p:new T.Vector3(...p),t:new T.Vector3(...t),t0:performance.now()};if(instant||rm){cam.position.copy(goal.p);ctl.target.copy(goal.t);goal=null;ctl.maxDistance=ZONES[zone].maxD}
+ bar.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===name));invalidate()}
+function setHover(z){if(z===hover)return;hover=z;for(const [id,r] of Object.entries(ROOMS)){r.veil.visible=id===z;r.el.classList.toggle('on',id===z)}document.body.classList.toggle('hot',!!z);invalidate()}
+function setZone(z,animate){if(!ZONES[z])z='prehled';zone=z;const ov=z==='prehled',Z=ZONES[z];
+ S.fog.near=Z.fog[0];S.fog.far=Z.fog[1];ctl.maxDistance=Math.max(ctl.maxDistance,Z.maxD);
+ document.body.classList.toggle('ov',ov);setHover(null);setMirrors(!ov);
+ ttl.textContent=Z.title;hint.textContent=ov?'Klikni na místnost. Táhni pro otáčení, kolečkem nebo dvěma prsty přibliž.':'Táhni pro otáčení, kolečkem nebo dvěma prsty přibliž.';
+ document.querySelectorAll('#zones button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.z===z));
+ bar.innerHTML='';for(const n of Object.keys(Z.views)){const b=document.createElement('button');b.dataset.v=n;b.textContent=n;bar.appendChild(b)}
+ go(defView(z),!animate);auto=true}
+const openZone=z=>{if(location.hash!=='#'+z)location.hash=z;else setZone(z,true)};
+document.getElementById('zones').addEventListener('click',e=>{const b=e.target.closest('button');if(b)openZone(b.dataset.z)});
+document.getElementById('labels').addEventListener('click',e=>{const b=e.target.closest('.lbl');if(b)openZone(b.dataset.z)});
+document.getElementById('labels').addEventListener('pointerover',e=>{const b=e.target.closest('.lbl');setHover(b?b.dataset.z:null)});
+document.getElementById('labels').addEventListener('pointerout',()=>setHover(null));
+addEventListener('hashchange',()=>setZone(location.hash.slice(1),true));
+bar.addEventListener('click',e=>{const b=e.target.closest('button');if(b){auto=false;go(b.dataset.v)}});
+ctl.addEventListener('start',()=>{auto=false;goal=null;ctl.maxDistance=ZONES[zone].maxD});
+ctl.addEventListener('change',invalidate);
+
+// kliknutí / najetí na místnost v přehledu (kliknutí = krátký dotyk bez tažení)
+const ray=new T.Raycaster(),ndc=new T.Vector2();let down=null;
+function pickAt(e){const r=cv.getBoundingClientRect();ndc.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);ray.setFromCamera(ndc,cam);const h=ray.intersectObjects(PICKS,false)[0];return h?h.object.userData.zone:null}
+cv.addEventListener('pointerdown',e=>{down={x:e.clientX,y:e.clientY,t:performance.now()}});
+cv.addEventListener('pointerup',e=>{if(zone!=='prehled'||!down)return;const d=Math.hypot(e.clientX-down.x,e.clientY-down.y);if(d<8&&performance.now()-down.t<600){const z=pickAt(e);if(z)openZone(z)}down=null});
+cv.addEventListener('pointermove',e=>{if(zone==='prehled'&&e.pointerType==='mouse'&&!e.buttons)setHover(pickAt(e))});
+cv.addEventListener('pointerleave',()=>setHover(null));
+
+const lv=new T.Vector3();
+function updateLabels(){const w=cv.clientWidth,h=cv.clientHeight;for(const r of Object.values(ROOMS)){lv.copy(r.p).project(cam);const vis=lv.z<1&&Math.abs(lv.x)<1.1&&Math.abs(lv.y)<1.1;
+ r.el.style.visibility=vis?'visible':'hidden';if(vis)r.el.style.transform=`translate(${((lv.x+1)/2*w).toFixed(1)}px,${((1-lv.y)/2*h).toFixed(1)}px) translate(-50%,-50%)`}}
+
+function size(){const w=innerWidth,h=innerHeight;R.setSize(w,h,false);cam.aspect=w/h;cam.fov=w<600?62:50;cam.updateProjectionMatrix();
+ if(zone==='prehled'&&auto&&!goal)go(view,true);invalidate()}
+const ro=new ResizeObserver(size);ro.observe(document.body);size();
+setZone(location.hash.slice(1)||'prehled',false);
+
+let t0=performance.now(),ceilHi=null;const up=new T.Vector3(0,1,0);
+function loop(now){const dt=Math.min((now-t0)/1000,.05);t0=now;
+ if(goal){const k=1-Math.pow(.02,dt);cam.position.lerp(goal.p,k);ctl.target.lerp(goal.t,k);dirty=true;
+  if(cam.position.distanceTo(goal.p)<.03||now-goal.t0>2200){cam.position.copy(goal.p);ctl.target.copy(goal.t);goal=null;ctl.maxDistance=ZONES[zone].maxD}}
+ else if(auto&&!rm&&!LOW){const a=Math.sin(now/6000)*.0009;cam.position.sub(ctl.target).applyAxisAngle(up,a).add(ctl.target);dirty=true}
+ ctl.update();
+ if(dirty){dirty=false;const hi=cam.position.y>3.4;if(hi!==ceilHi){ceilHi=hi;for(const o of CEIL)o.visible=!hi}
+  R.render(S,cam);if(zone==='prehled')updateLabels()}
+ requestAnimationFrame(loop)}
+requestAnimationFrame(loop);
+window.__fitko={R,S,cam,ctl,LOW};   // pro ladění v konzoli
+}catch(e){document.getElementById('err').style.display='grid';console.error(e)}
+}
+</script>
+</body>
+</html>

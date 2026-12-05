@@ -5,3 +5,6 @@ desktop.ini
 
 # brand manuál klienta – nezveřejňovat
 *.pdf
+
+# starý web – jen lokálně, nezveřejňovat
+web/

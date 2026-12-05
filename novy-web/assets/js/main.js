@@ -124,19 +124,33 @@
     });
   }
 
-  /* ---------- videa: načíst a přehrávat jen když jsou vidět ---------- */
+  /* ---------- videa: načíst s předstihem, přehrávat jen když jsou vidět ----------
+   * Video se začne stahovat ~1 obrazovku předem a s ním i to následující,
+   * takže při doscrollování už hraje. Mimo obrazovku se pozastaví.
+   */
   var vids = $$('video[data-src]');
   if (vids.length && 'IntersectionObserver' in window) {
+    var loadVid = function (v) {
+      if (v && !v.getAttribute('src')) { v.preload = 'auto'; v.src = v.getAttribute('data-src'); }
+    };
+    var near = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) {
+        if (!en.isIntersecting) return;
+        var i = vids.indexOf(en.target);
+        loadVid(vids[i]); loadVid(vids[i + 1]);
+        near.unobserve(en.target);
+      });
+    }, { rootMargin: '900px 0px' });
     var vio = new IntersectionObserver(function (entries) {
       entries.forEach(function (en) {
         var v = en.target;
         if (en.isIntersecting) {
-          if (!v.src) v.src = v.getAttribute('data-src');
+          loadVid(v); loadVid(vids[vids.indexOf(v) + 1]);
           if (!reduce) { var p = v.play(); if (p && p.catch) p.catch(function () {}); }
         } else if (!v.paused) v.pause();
       });
     }, { threshold: .35 });
-    vids.forEach(function (v) { vio.observe(v); });
+    vids.forEach(function (v) { near.observe(v); vio.observe(v); });
   }
 
   /* ---------- 3D prohlídka: načte se až po kliknutí ---------- */

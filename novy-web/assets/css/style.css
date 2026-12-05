@@ -392,17 +392,27 @@ p { margin: 0 0 1em; }
 
 /* Galerie – vodorovný pás (na mobilu swipe) */
 .gallery-head { display: flex; justify-content: space-between; align-items: end; gap: 24px; flex-wrap: wrap; margin-bottom: 30px; }
-.g-ctrl { display: flex; gap: 10px; }
-.g-ctrl button {
-  width: 52px; height: 52px; border-radius: 50%; border: 1.5px solid rgba(255,255,255,.5); background: transparent; color: #fff; cursor: pointer;
-  display: grid; place-items: center; transition: box-shadow .3s, border-color .3s;
+/* šipky galerie po stranách pásu fotek */
+.g-stage {
+  position: relative;
+  --g-left: max(var(--pad), calc((100% - var(--wrap)) / 2 + var(--pad)));   /* první fotka začíná pod nadpisem */
 }
-.g-ctrl button:hover { border-color: #fff; box-shadow: var(--box-white); }
-.g-ctrl .chev { width: 12px; height: 12px; border-width: 2px; margin-left: 4px; filter: none; }
-.g-ctrl .chev.right { margin: 0 4px 0 0; }
+.g-arrow {
+  position: absolute; top: calc(50% - 5px); z-index: 2; transform: translateY(-50%);
+  width: 52px; height: 52px; border-radius: 50%; border: 1.5px solid rgba(255,255,255,.55); background: rgba(5,5,6,.55);
+  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); color: #fff; cursor: pointer;
+  display: grid; place-items: center; transition: box-shadow .3s, border-color .3s, opacity .3s;
+}
+.g-prev { left: max(10px, calc(var(--g-left) - 70px)); }
+.g-next { right: var(--pad); }
+@media (min-width: 900px) { body.has-rail .g-next { right: calc(var(--rail) + 14px); } }
+.g-arrow:hover { border-color: #fff; box-shadow: var(--box-white); }
+.g-arrow:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+.g-arrow[disabled] { opacity: 0; pointer-events: none; }
+.g-arrow .chev { width: 12px; height: 12px; border-width: 2px; margin-left: 4px; filter: none; }
+.g-arrow .chev.right { margin: 0 4px 0 0; }
 .g-track {
   display: flex; gap: 16px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none;
-  --g-left: max(var(--pad), calc((100% - var(--wrap)) / 2 + var(--pad)));   /* první fotka začíná pod nadpisem */
   padding: 0 var(--pad) 10px var(--g-left); scroll-padding: 0 var(--pad) 0 var(--g-left);
 }
 .g-track::-webkit-scrollbar { display: none; }
@@ -414,7 +424,7 @@ p { margin: 0 0 1em; }
 .g-item:hover img { transform: scale(1.04); filter: brightness(1); }
 .g-progress { margin: 26px auto 0; height: 2px; background: var(--line-soft); border-radius: 2px; overflow: hidden; }
 .g-progress span { display: block; height: 100%; width: 0; background: #fff; box-shadow: var(--box-white); }
-@media (max-width: 600px) { .g-item { height: 54vw; } .g-ctrl { display: none; } }
+@media (max-width: 600px) { .g-item { height: 54vw; } .g-arrow { display: none; } }
 
 .reels-head { margin: 64px 0 22px; display: flex; justify-content: space-between; align-items: end; gap: 20px; flex-wrap: wrap; }
 .reels-head h3 { font-size: clamp(24px, 2.6vw, 34px); margin: 0; }

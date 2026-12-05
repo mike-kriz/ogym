@@ -28,7 +28,7 @@
     <link rel="stylesheet" href="https://use.typekit.net/XXXXXXX.css">
     Do té doby se zobrazuje doplňkové písmo Aptos (je-li v systému).
   -->
-  <link rel="stylesheet" href="../assets/css/style.css?v=11">
+  <link rel="stylesheet" href="../assets/css/style.css?v=12">
 
   <script type="application/ld+json">
   {
@@ -208,13 +208,11 @@
       <div>
         <h2 class="sec-title">Ein Blick hinein</h2>
       </div>
-      <div class="g-ctrl">
-        <button type="button" data-g="prev" aria-label="Vorherige Fotos"><i class="chev" aria-hidden="true"></i></button>
-        <button type="button" data-g="next" aria-label="Weitere Fotos"><i class="chev right" aria-hidden="true"></i></button>
-      </div>
     </div>
     <!-- Fotky: ../assets/img/foto/<název>-800.jpg (náhled) a -1600.jpg (zvětšení). Novou fotku přidáte zkopírováním jednoho <button>. -->
-    <div class="g-track reveal">
+    <div class="g-stage reveal">
+      <button type="button" class="g-arrow g-prev" data-g="prev" aria-label="Vorherige Fotos"><i class="chev" aria-hidden="true"></i></button>
+    <div class="g-track">
       <button class="g-item" type="button" data-full="../assets/img/foto/kruhy-2-2400.jpg"><img src="../assets/img/foto/kruhy-2-800.jpg" srcset="../assets/img/foto/kruhy-2-800.jpg 800w, ../assets/img/foto/kruhy-2-1600.jpg 1600w, ../assets/img/foto/kruhy-2-2400.jpg 2400w" sizes="(max-width: 700px) 90vw, 60vw" alt="Leuchtender O'GYM-Ring über der Beinpresse" loading="lazy"></button>
       <button class="g-item" type="button" data-full="../assets/img/foto/bar-1-2400.jpg"><img src="../assets/img/foto/bar-1-800.jpg" srcset="../assets/img/foto/bar-1-800.jpg 800w, ../assets/img/foto/bar-1-1600.jpg 1600w, ../assets/img/foto/bar-1-2400.jpg 2400w" sizes="(max-width: 700px) 90vw, 60vw" alt="Proteinbar mit O'GYM-Logo" loading="lazy"></button>
       <button class="g-item" type="button" data-full="../assets/img/foto/no-pain-no-gain-2400.jpg"><img src="../assets/img/foto/no-pain-no-gain-800.jpg" srcset="../assets/img/foto/no-pain-no-gain-800.jpg 800w, ../assets/img/foto/no-pain-no-gain-1600.jpg 1600w, ../assets/img/foto/no-pain-no-gain-2400.jpg 2400w" sizes="(max-width: 700px) 90vw, 60vw" alt="Neonschrift No pain no gain" loading="lazy"></button>
@@ -233,6 +231,8 @@
       <button class="g-item" type="button" data-full="../assets/img/foto/weight-kladky-2400.jpg"><img src="../assets/img/foto/weight-kladky-800.jpg" srcset="../assets/img/foto/weight-kladky-800.jpg 800w, ../assets/img/foto/weight-kladky-1600.jpg 1600w, ../assets/img/foto/weight-kladky-2400.jpg 2400w" sizes="(max-width: 700px) 90vw, 60vw" alt="Kabelzuggeräte" loading="lazy"></button>
       <button class="g-item" type="button" data-full="../assets/img/foto/recepce-2400.jpg"><img src="../assets/img/foto/recepce-800.jpg" srcset="../assets/img/foto/recepce-800.jpg 800w, ../assets/img/foto/recepce-1600.jpg 1600w, ../assets/img/foto/recepce-2400.jpg 2400w" sizes="(max-width: 700px) 90vw, 60vw" alt="O'GYM-Empfang" loading="lazy"></button>
       <button class="g-item" type="button" data-full="../assets/img/foto/weight-hacken-2400.jpg"><img src="../assets/img/foto/weight-hacken-800.jpg" srcset="../assets/img/foto/weight-hacken-800.jpg 800w, ../assets/img/foto/weight-hacken-1600.jpg 1600w, ../assets/img/foto/weight-hacken-2400.jpg 2400w" sizes="(max-width: 700px) 90vw, 60vw" alt="Hackenschmidt-Maschine" loading="lazy"></button>
+    </div>
+      <button type="button" class="g-arrow g-next" data-g="next" aria-label="Weitere Fotos"><i class="chev right" aria-hidden="true"></i></button>
     </div>
     <div class="wrap"><div class="g-progress" aria-hidden="true"><span></span></div></div>
 
@@ -331,6 +331,6 @@
 <script src="../assets/js/config.js?v=1"></script>
 <script src="../assets/js/cenik.js?v=2"></script>
 <script src="../assets/js/occupancy.js?v=2"></script>
-<script src="../assets/js/main.js?v=3"></script>
+<script src="../assets/js/main.js?v=4"></script>
 </body>
 </html>

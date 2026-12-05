@@ -85,8 +85,12 @@
     var prog = function () {
       var max = track.scrollWidth - track.clientWidth;
       if (bar) bar.style.width = (max > 0 ? (track.scrollLeft / max) * 100 : 100) + '%';
+      // šipky po stranách: na začátku/konci galerie se skryjí
+      $$('[data-g]').forEach(function (b) {
+        b.disabled = b.getAttribute('data-g') === 'next' ? track.scrollLeft >= max - 4 : track.scrollLeft <= 4;
+      });
     };
-    track.addEventListener('scroll', prog, { passive: true }); prog();
+    track.addEventListener('scroll', prog, { passive: true }); addEventListener('resize', prog); addEventListener('load', prog); prog();
 
     // lightbox
     var items = $$('.g-item', track);

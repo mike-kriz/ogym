@@ -1,6 +1,14 @@
+# Nasazení nového webu (složka novy-web/) na GitHub Pages.
+# Spouští se při každém pushi do main, který mění novy-web/, nebo ručně (Actions → Run workflow).
+# Jednorázově je potřeba: Settings → Pages → Source: "GitHub Actions".
 name: Deploy to GitHub Pages
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'novy-web/**'
+      - '.github/workflows/pages.yml'
   workflow_dispatch:
 
 permissions:
@@ -23,6 +31,6 @@ jobs:
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: web
+          path: novy-web
       - id: deployment
         uses: actions/deploy-pages@v4

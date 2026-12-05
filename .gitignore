@@ -2,3 +2,6 @@
 Thumbs.db
 desktop.ini
 .claude/settings.local.json
+
+# brand manuál klienta – nezveřejňovat
+*.pdf

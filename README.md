@@ -4,7 +4,9 @@ Statický web rodinného fitka O'GYM v Liberci. Čisté HTML, CSS a JS bez build
 
 ```
 web/
-  index.html            – celá stránka (one-page)
+  index.html            – celá stránka (one-page), česky
+  en/index.html         – anglická verze
+  de/index.html         – německá verze
   assets/css/style.css  – styly (barvy a písmo dle brand manuálu)
   assets/js/config.js   – nastavení (live obsazenost)
   assets/js/occupancy.js– live počítadlo lidí ve fitku
@@ -29,8 +31,8 @@ Veřejně zatím nejsou k dispozici tyto údaje – v `web/index.html` jsou ozna
 
 - **Telefon, e-mail** – sekce `#kontakt`, komentář `KONTAKT`.
 - Při změně adresy nebo otevírací doby upravte i strukturovaná data (`application/ld+json`) v `<head>`.
-- **Písmo All Round Gothic** – brand manuál předepisuje All Round Gothic (Adobe Fonts). Po vytvoření web kitu v Adobe Fonts vložte jeho `<link>` do `<head>` (místo je označené). Do té doby se zobrazuje náhradní Urbanist.
-- Stav „Otevíráme již brzy“ v hero sekci po otevření změnit/odstranit.
+- **Písmo All Round Gothic** – brand manuál předepisuje All Round Gothic (Adobe Fonts). Po vytvoření web kitu v Adobe Fonts vložte jeho `<link>` do `<head>` všech tří jazykových verzí (místo je označené). Do té doby se zobrazuje doplňkové písmo Aptos, příp. systémové písmo.
+- **Jazykové verze** – každá změna textu, ceníku nebo otevírací doby se musí udělat ve všech třech souborech (`index.html`, `en/index.html`, `de/index.html`). Texty živé obsazenosti jsou ve `web/assets/js/occupancy.js` (objekt `STRINGS`).
 
 ## Live obsazenost (počítadlo lidí ve fitku)
 

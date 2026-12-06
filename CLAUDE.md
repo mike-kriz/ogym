@@ -77,7 +77,7 @@ Aktuálně: `style.css?v=14`, `main.js?v=5`, `occupancy.js?v=2`, `cenik.js?v=3`,
 - Telefon a e-mail do kontaktu.
 - Čím se prokazuje student/senior (ISIC apod.).
 - Parkování a vstup do budovy.
-- Nápis v posilovně: „Recharge zóna“ vs. „Recharge zone“ (zatím CZ „Recharge zóna“).
+- (vyřešeno) Nadpis zóny je ve všech jazycích „Recharge zone“; v českých větách se skloňuje („Recharge zónou“).
 - Odkaz na Adobe Fonts kit (písmo All Round Gothic).
 - Kapacita fitka a napojení počítadla na ClubSpire.
 - Právní stránky jsou šablony s místy `[DOPLNIT …]` (hranaté závorky) – `navstevni-rad.html`: datum platnosti, poslední vstup, věk dětí `[15]`, kamera;

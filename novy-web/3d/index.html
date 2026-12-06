@@ -30,9 +30,8 @@ h1{margin:0;font-weight:600;font-size:clamp(28px,4.4vw,48px);line-height:1.05;le
 .pill button:focus-visible{outline:2px solid var(--led);outline-offset:2px}
 #zones{display:inline-flex;margin-bottom:12px}
 #bar{position:fixed;left:50%;bottom:max(3vh,14px);transform:translateX(-50%);max-width:calc(100vw - 24px)}
-.note{position:fixed;right:max(4vw,16px);top:max(3vh,16px);color:var(--mute);font-size:13px;text-align:right;pointer-events:none}
 #err{position:fixed;inset:0;display:none;place-items:center;padding:24px;text-align:center;color:var(--mute)}
-@media(max-width:600px){.note{top:auto;bottom:86px;left:16px;right:16px;text-align:center}.pill button{padding:0 14px;font-size:14px}}
+@media(max-width:600px){.pill button{padding:0 14px;font-size:14px}}
 /* popisky místností v přehledu celého fitka */
 #labels{display:none}
 body.ov #labels{display:block}
@@ -58,12 +57,10 @@ body.ov.hot #c{cursor:pointer}
 #back:hover{background:var(--led);color:#0b0c0e}
 #back:focus-visible{outline:2px solid var(--led);outline-offset:2px}
 #back b{font-weight:600}
-body.solo .note{top:calc(max(3vh,16px) + 56px)}
 @media(max-width:600px){
   /* na mobilu nad přepínačem zón, ten se posune níž */
   #back{left:16px;right:auto;top:16px;min-height:40px;padding:0 14px;font-size:14px}
   body.solo .top{top:68px}
-  body.solo .note{top:auto}
 }
 </style>
 </head>
@@ -100,10 +97,20 @@ body.solo .note{top:calc(max(3vh,16px) + 56px)}
 (function(){
   var back=document.getElementById('back'), framed=false;
   try{framed=window.self!==window.top}catch(e){framed=true}
-  if(framed)return;
   var ref=null;try{ref=document.referrer?new URL(document.referrer):null}catch(e){}
   var same=ref&&ref.origin===location.origin&&!/\/3d\//.test(ref.pathname);
   var lang=same&&/\/en\//.test(ref.pathname)?'en':same&&/\/de\//.test(ref.pathname)?'de':'cs';
+  // otevřeno tlačítkem „Celá obrazovka“ z vloženého okna → jazyk a návrat přes ?lang=
+  var qp=/[?&]lang=(cs|en|de)\b/.exec(location.search);
+  if(!framed&&qp){lang=qp[1];same=true}
+  if(framed){
+    /* ve vloženém okně na webu: místo Zpět tlačítko „Celá obrazovka“ (otevře model přes celé okno) */
+    back.querySelector('span').textContent='⛶';
+    back.querySelector('b').textContent={cs:'Celá obrazovka',en:'Full screen',de:'Vollbild'}[lang];
+    back.href=location.pathname+'?lang='+lang;back.target='_top';
+    back.hidden=false;document.body.classList.add('solo');
+    return;
+  }
   var T={cs:['Zpět na web','../'],en:['Back to website','../en/'],de:['Zurück zur Website','../de/']}[lang];
   back.querySelector('b').textContent=T[0];
   back.href=T[1]+'#prohlidka';
@@ -160,7 +167,6 @@ window.__ogymLoader=(function(){
   <button class="lbl" data-z="kardio">Kardio zóna<small>Sweat Zone</small></button>
   <button class="lbl" data-z="recepce">Recepce<small>Bar a lounge</small></button>
 </div>
-<div class="note">Nástřel podle fotek – rozměry odhadnuté</div>
 <nav class="pill" id="bar"></nav>
 <div id="err">3D zobrazení se v tomhle prohlížeči nepodařilo spustit.</div>
 

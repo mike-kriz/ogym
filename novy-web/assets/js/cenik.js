@@ -47,11 +47,8 @@ window.OGYM_CENIK = {
 
   // Popisky – měnit jen výjimečně
   texty: {
-    cs: { mena: 'Kč', zvyhodnena: 'Student / senior', doporuceno: 'Doporučujeme', zaMesic: 'měsíčně',
-          poznamka: 'Zvýhodněná cena platí pro studenty a seniory.' },
-    en: { mena: 'CZK', zvyhodnena: 'Student / senior', doporuceno: 'Recommended', zaMesic: 'per month',
-          poznamka: 'Reduced prices apply to students and seniors.' },
-    de: { mena: 'CZK', zvyhodnena: 'Student / Senior', doporuceno: 'Empfohlen', zaMesic: 'pro Monat',
-          poznamka: 'Ermäßigte Preise gelten für Studierende und Senioren.' }
+    cs: { mena: 'Kč', zvyhodnena: 'Student / senior', doporuceno: 'Doporučujeme', zaMesic: 'měsíčně' },
+    en: { mena: 'CZK', zvyhodnena: 'Student / senior', doporuceno: 'Recommended', zaMesic: 'per month' },
+    de: { mena: 'CZK', zvyhodnena: 'Student / Senior', doporuceno: 'Empfohlen', zaMesic: 'pro Monat' }
   }
 };

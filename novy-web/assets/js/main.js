@@ -162,6 +162,7 @@
       f.src = tour.getAttribute('data-tour');
       f.title = startBtn.getAttribute('data-title') || '3D';
       f.allow = 'fullscreen';
+      f.setAttribute('allowfullscreen', '');   // starší Safari
       $('.tour-stage', tour).appendChild(f);
       tour.classList.add('is-loaded');
       f.focus();

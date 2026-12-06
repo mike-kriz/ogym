@@ -105,9 +105,27 @@ body.ov.hot #c{cursor:pointer}
   if(!framed&&qp){lang=qp[1];same=true}
   if(framed){
     /* ve vloženém okně na webu: místo Zpět tlačítko „Celá obrazovka“ (otevře model přes celé okno) */
-    back.querySelector('span').textContent='⛶';
-    back.querySelector('b').textContent={cs:'Celá obrazovka',en:'Full screen',de:'Vollbild'}[lang];
-    back.href=location.pathname+'?lang='+lang;back.target='_top';
+    var L={cs:['Celá obrazovka','Zavřít celou obrazovku'],en:['Full screen','Exit full screen'],de:['Vollbild','Vollbild beenden']}[lang];
+    var D=document,root=D.documentElement;
+    var fsOn=function(){return D.fullscreenElement||D.webkitFullscreenElement};
+    var label=function(){var on=!!fsOn();back.querySelector('span').textContent=on?'✕':'⛶';back.querySelector('b').textContent=L[on?1:0]};
+    label();
+    // bez Fullscreen API (iPhone): otevřít přes celou stránku a přeskočit úvodní animaci (&rychle=1)
+    back.href=location.pathname+'?lang='+lang+'&rychle=1';back.target='_top';
+    if(D.fullscreenEnabled||D.webkitFullscreenEnabled){
+      // už načtený model se jen přepne na celou obrazovku – nic se znovu nenačítá
+      back.addEventListener('click',function(e){
+        e.preventDefault();
+        if(fsOn())(D.exitFullscreen||D.webkitExitFullscreen).call(D);
+        else{
+          var go=function(){if(!fsOn())top.location.href=back.href};   // prohlížeč celou obrazovku odmítl → celá stránka
+          var p=(root.requestFullscreen||root.webkitRequestFullscreen).call(root);
+          if(p&&p.catch)p.catch(go);
+          setTimeout(go,1500);   // některá vložená okna na žádost vůbec neodpoví
+        }
+      });
+      D.addEventListener('fullscreenchange',label);D.addEventListener('webkitfullscreenchange',label);
+    }
     back.hidden=false;document.body.classList.add('solo');
     return;
   }
@@ -138,7 +156,8 @@ window.__ogymLoader=(function(){
     var r=eo(prog(t,T.reveal[0],T.reveal[1]));logo.setAttribute('transform','translate(0 '+(43.7*(1-r))+')');
     word.setAttribute('opacity',r);word.setAttribute('transform','translate(0 '+(12*(1-r))+')');
   }
-  var rm=matchMedia('(prefers-reduced-motion: reduce)').matches,done=false,job=null,start=null;
+  // rychle=1: model už byl na webu načtený (tlačítko Celá obrazovka) → bez úvodní animace
+  var rm=matchMedia('(prefers-reduced-motion: reduce)').matches||/[?&]rychle=1\b/.test(location.search),done=false,job=null,start=null;
   function finish(){done=true;el.classList.add('static');if(job)run()}
   function run(){var f=job;job=null;txt.classList.add('show');
     // dvě snímkové smyčky: logo i text jsou vykreslené dřív, než stavba modelu zablokuje stránku

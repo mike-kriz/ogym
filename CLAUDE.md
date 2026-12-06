@@ -54,7 +54,7 @@ tlačítko „Zpět na web“ a stavbu scény zabalenou do `function buildFitko(
 ## Verze souborů (cache-busting) – DŮLEŽITÉ
 
 Odkazy mají `?v=N`. **Po změně CSS/JS zvyš číslo ve VŠECH HTML** (3 jazyky + 2 právní stránky), jinak se na telefonech drží stará verze.
-Aktuálně: `style.css?v=15`, `main.js?v=6`, `occupancy.js?v=2`, `cenik.js?v=3`, `config.js?v=1`, videa `reel-N.mp4?v=3`, odkazy na 3D model `3d/index.html?v=4` (zvýšit po změně modelu).
+Aktuálně: `style.css?v=16`, `main.js?v=6`, `occupancy.js?v=2`, `cenik.js?v=3`, `config.js?v=1`, videa `reel-N.mp4?v=3`, odkazy na 3D model `3d/index.html?v=4` (zvýšit po změně modelu).
 
 ## Nástrahy, na které jsme narazili
 

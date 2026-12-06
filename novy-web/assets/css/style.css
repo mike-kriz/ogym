@@ -353,20 +353,18 @@ p { margin: 0 0 1em; text-wrap: pretty; }
 .tour-stage { position: relative; width: 100%; aspect-ratio: 16 / 8; min-height: 420px; }  /* width: bez ní by min-height přes aspect-ratio roztáhla šířku */
 .tour-stage > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; filter: brightness(.55); }
 .tour-stage iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #000; }
+/* nadpis a popis jsou nad oknem (.zones-head); na obrázku jen štítek a tlačítko uprostřed */
 .tour-overlay {
-  position: absolute; inset: 0; display: grid; align-content: center; justify-items: start; gap: 18px;
-  padding: clamp(26px, 5vw, 70px); background: linear-gradient(90deg, rgba(5,5,6,.92), rgba(5,5,6,.15) 75%);
+  position: absolute; inset: 0; display: grid; align-content: center; justify-items: center; gap: 20px;
+  padding: 24px; text-align: center; background: radial-gradient(ellipse at center, rgba(5,5,6,.75), rgba(5,5,6,.25) 70%);
 }
-.tour-overlay h2 { font-size: clamp(32px, 4.6vw, 62px); max-width: 13ch; margin: 0; }
-.tour-overlay p { color: var(--text-2); max-width: 44ch; margin: 0; }
 .badge { display: inline-flex; align-items: center; gap: 8px; font: 600 12px/1 var(--font-2); letter-spacing: .14em; text-transform: uppercase; padding: 7px 12px; border-radius: 999px; border: 1px solid rgba(205,21,43,.7); color: var(--neon-red); }
 .badge .dot { background: #ff4a5e; box-shadow: 0 0 6px var(--red), 0 0 14px var(--red); }
 .tour-actions { display: flex; gap: 12px; flex-wrap: wrap; }
 .tour-actions .btn { white-space: nowrap; justify-content: center; }
-@media (max-width: 480px) { .tour-actions { flex-direction: column; justify-self: stretch; } }
 @media (max-width: 360px) { .tour-actions .btn { font-size: 13px; padding-inline: 1em; } }
 .tour.is-loaded .tour-overlay, .tour.is-loaded .tour-stage > img { display: none; }
-@media (max-width: 700px) { .tour-stage { aspect-ratio: auto; min-height: 520px; } .tour-overlay { background: linear-gradient(0deg, rgba(5,5,6,.95) 30%, rgba(5,5,6,.2)); align-content: end; } }
+@media (max-width: 700px) { .tour-stage { aspect-ratio: auto; min-height: 520px; } }  /* výška kvůli ovládání 3D modelu */
 
 /* Ceník */
 .pricing { display: grid; grid-template-columns: .8fr 1.2fr; gap: clamp(30px, 6vw, 80px); align-items: center; }

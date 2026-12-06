@@ -1,6 +1,6 @@
-# Minimal static file server for local preview of /web (no Node/Python needed).
+# Minimal static file server for local preview of novy-web/ (or -Dir model); no Node/Python needed.
 # Supports HTTP Range requests so videos can stream and seek.
-param([int]$Port = 8080, [string]$Dir = 'web')
+param([int]$Port = 8082, [string]$Dir = 'novy-web')
 $root = (Resolve-Path (Join-Path $PSScriptRoot "..\$Dir")).Path
 $types = @{ '.html'='text/html; charset=utf-8'; '.css'='text/css; charset=utf-8'; '.js'='application/javascript; charset=utf-8'; '.svg'='image/svg+xml'; '.jpg'='image/jpeg'; '.jpeg'='image/jpeg'; '.png'='image/png'; '.webp'='image/webp'; '.json'='application/json'; '.ico'='image/x-icon'; '.mp4'='video/mp4'; '.webm'='video/webm' }
 $l = New-Object System.Net.HttpListener

@@ -118,10 +118,16 @@ body.ov.hot #c{cursor:pointer}
         e.preventDefault();
         if(fsOn())(D.exitFullscreen||D.webkitExitFullscreen).call(D);
         else{
-          var go=function(){if(!fsOn())top.location.href=back.href};   // prohlížeč celou obrazovku odmítl → celá stránka
+          // pojistka: když prohlížeč žádost odmítne nebo na ni vůbec neodpoví (některá vložená okna),
+          // otevře se celá stránka. Jakmile celá obrazovka jednou naskočí, pojistka se zruší –
+          // jinak by po rychlém zavření celé obrazovky přehodila na celou stránku.
+          var timer=null,settled=false;
+          var ok=function(){settled=true;clearTimeout(timer)};
+          var go=function(){if(!settled&&!fsOn()){settled=true;top.location.href=back.href}};
+          D.addEventListener('fullscreenchange',ok,{once:true});D.addEventListener('webkitfullscreenchange',ok,{once:true});
           var p=(root.requestFullscreen||root.webkitRequestFullscreen).call(root);
-          if(p&&p.catch)p.catch(go);
-          setTimeout(go,1500);   // některá vložená okna na žádost vůbec neodpoví
+          if(p&&p.then)p.then(ok,go);
+          timer=setTimeout(go,2500);
         }
       });
       D.addEventListener('fullscreenchange',label);D.addEventListener('webkitfullscreenchange',label);
